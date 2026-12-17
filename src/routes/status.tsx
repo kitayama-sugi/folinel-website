@@ -42,8 +42,8 @@ function StatusPage() {
     <main className="dashboard">
       <header className="status-header">
         <Link to="/" className="status-brand">
-          <img src="/images/folinel-mark.png" alt="" />
-          Folinel
+          <img src="/images/folinel-mark.svg" alt="" width={24} height={24} />
+          folinel
         </Link>
         <Link to="/" className="back-home">
           <ArrowLeft size={16} />

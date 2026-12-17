@@ -16,14 +16,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           name: "viewport",
           content: "width=device-width, initial-scale=1, viewport-fit=cover",
         },
-        { title: "Folinel — 让阅读重新回到阅读" },
+        { title: "Folinel — 社交媒体解析与网页收藏阅读空间" },
         {
           name: "description",
-          content: "Folinel 帮你收集文章，整理想法，让值得阅读的内容随时相伴。",
+          content:
+            "Folinel 是一款面向社交媒体解析与网页收藏的跨端阅读应用，帮你收下图文、文章与视频，在安静的空间里专注阅读、划线整理并多端同步。",
         },
-        { name: "theme-color", content: "#f7f6f3" },
+        { name: "theme-color", content: "#ffffff" },
       ],
-      links: [{ rel: "icon", href: "/images/folinel-mark.png" }],
+      links: [
+        {
+          rel: "icon",
+          type: "image/svg+xml",
+          href: "/images/folinel-mark.svg",
+        },
+        { rel: "alternate icon", href: "/images/folinel-mark.png" },
+      ],
     }),
     component: Root,
   },

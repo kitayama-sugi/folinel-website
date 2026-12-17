@@ -1,372 +1,249 @@
 import { useConfig } from "../features/status/probes";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  ArrowRight,
-  ArrowUpRight,
-  Bookmark,
+  BookOpen,
   Check,
-  ChevronRight,
-  CirclePlay,
-  Layers3,
+  Crown,
+  Download,
+  FolderKanban,
+  Link2,
   Menu,
-  Quote,
-  Sparkles,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import { useState } from "react";
+
 export const Route = createFileRoute("/")({ component: HomePage });
+
+const CAPABILITIES = [
+  {
+    icon: Link2,
+    title: "社交媒体与网页解析",
+    description: "粘贴链接或分享文本，提取正文、图片与视频。",
+  },
+  {
+    icon: BookOpen,
+    title: "专注阅读与批注",
+    description: "浅深双色排版，支持划线、笔记、目录与 AI 助手。",
+  },
+  {
+    icon: FolderKanban,
+    title: "瀑布流整理检索",
+    description: "封面卡片浏览，配合文件夹、标签与全文检索。",
+  },
+  {
+    icon: RefreshCw,
+    title: "本地优先跨端同步",
+    description: "内容存在本机、离线可用，多端实时同步进度。",
+  },
+];
+
+const MEMBERSHIP_HIGHLIGHTS = [
+  "Free 永久免费，每月赠送 30 点 AI 额度",
+  "Pro 年付 ¥68/年（早鸟 ¥48/年），每月 800 点",
+  "支持按需加购 AI 点数包，有效期 12 个月",
+];
+
+const PLATFORMS = ["macOS", "Windows", "Linux", "iOS", "Android"];
+
 function HomePage() {
   const showStatus = useConfig().data?.page !== false;
   const [menuOpen, setMenuOpen] = useState(false);
+
   return (
-    <main className="site-shell">
-      <header className="site-header">
-        <a className="brand-lockup" href="/">
-          <img src="/images/folinel-mark.png" alt="" />
-          <span>folinel</span>
-        </a>
-        <nav className={menuOpen ? "nav-open" : ""}>
-          <a href="#why" onClick={() => setMenuOpen(false)}>
-            为什么 Folinel
-          </a>
-          <a href="#how" onClick={() => setMenuOpen(false)}>
-            如何使用
-          </a>
-          {showStatus && <a href="/status">服务状态</a>}
-          <a
-            href="#download"
-            className="nav-download"
-            onClick={() => setMenuOpen(false)}
+    <div className="home-page">
+      <header className="nav-bar">
+        <div className="nav-inner">
+          <Link to="/" className="brand-mark" aria-label="Folinel 首页">
+            <img src="/images/folinel-mark.svg" alt="" width={22} height={22} />
+            <span>folinel</span>
+          </Link>
+
+          <nav
+            className={`nav-links ${menuOpen ? "is-open" : ""}`}
+            aria-label="主导航"
           >
-            支持平台 <ArrowUpRight size={15} />
-          </a>
-        </nav>
-        <button
-          className="mobile-menu"
-          aria-expanded={menuOpen}
-          aria-label={menuOpen ? "关闭导航" : "打开导航"}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          <Menu />
-        </button>
+            <a href="#features" onClick={() => setMenuOpen(false)}>
+              功能
+            </a>
+            <Link to="/pricing" onClick={() => setMenuOpen(false)}>
+              定价
+            </Link>
+            {showStatus && (
+              <Link to="/status" onClick={() => setMenuOpen(false)}>
+                服务状态
+              </Link>
+            )}
+
+            <div className="nav-auth">
+              <Link
+                to="/login"
+                className="nav-login-btn"
+                onClick={() => setMenuOpen(false)}
+              >
+                登录
+              </Link>
+              <Link
+                to="/register"
+                className="nav-signup-btn"
+                onClick={() => setMenuOpen(false)}
+              >
+                注册
+              </Link>
+            </div>
+          </nav>
+
+          <button
+            type="button"
+            className="nav-toggle"
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "关闭导航" : "打开导航"}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <X size={19} /> : <Menu size={19} />}
+          </button>
+        </div>
       </header>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="eyebrow-dot" /> YOUR QUIET CORNER OF THE INTERNET
-          </div>
-          <h1>
-            好文章，
-            <br />
-            <em>值得慢慢读。</em>
-          </h1>
-          <p>
-            把散落各处的文章带回自己的阅读空间。
-            <br />
-            收藏、整理、标记想法，然后安心读完。
-          </p>
-          <div className="hero-actions">
-            <a href="#download" className="button button-dark">
-              支持平台 <ArrowRight size={17} />
-            </a>
-            <a href="#why" className="text-link">
-              认识 Folinel <ChevronRight size={15} />
-            </a>
-          </div>
-          <div className="hero-proof">
-            <div className="proof-avatars">
-              <span>读</span>
-              <span>阅</span>
-              <span>想</span>
-              <span>·</span>
-            </div>
-            <span>为认真阅读的人而做</span>
-            <span className="proof-line" />
-            <span>跨设备，始终相伴</span>
-          </div>
-        </div>
-        <div className="hero-art" aria-label="Folinel 阅读空间预览">
-          <div className="art-sun" />
-          <div className="art-orbit orbit-one" />
-          <div className="art-orbit orbit-two" />
-          <div className="art-label label-top">
-            A PLACE TO RETURN TO <span>✳</span>
-          </div>
-          <div className="reader-card">
-            <div className="reader-top">
-              <span>FOLINEL READER</span>
-              <span>•••</span>
-            </div>
-            <div className="reader-image">
-              <span className="sun-shape" />
-              <span className="horizon-shape" />
-              <span className="image-caption">
-                FIELD NOTES&nbsp; · &nbsp;NO. 08
-              </span>
-            </div>
-            <div className="reader-meta">
-              FOLINEL NOTES&nbsp;&nbsp; · &nbsp;&nbsp;7 MIN READ
-            </div>
-            <h3>
-              An evening
+
+      <main className="home-main">
+        <section className="hero-section">
+          <div className="container">
+            <img
+              src="/images/folinel-app-icon.png"
+              alt="Folinel"
+              className="hero-icon"
+              width={64}
+              height={64}
+            />
+
+            <h1 className="hero-title">
+              把散落各处的内容
               <br />
-              without a plan
-            </h3>
-            <div className="reader-quote">
-              <Quote size={16} />
-              <span>
-                At dusk the room fills
-                <br />
-                with the sound of pages.
-              </span>
-            </div>
-            <div className="reader-footer">
-              <span>01 — 06</span>
-              <span>← &nbsp;→</span>
-            </div>
-          </div>
-          <div className="floating-note">
-            <span className="note-icon">
-              <Bookmark size={15} />
-            </span>
-            <span>
-              留住这一句
-              <br />
-              <small>在读完之后回来看</small>
-            </span>
-            <Check size={15} />
-          </div>
-          <span className="art-side-note">
-            COLLECT &nbsp;·&nbsp; KEEP &nbsp;·&nbsp; RETURN
-          </span>
-          <div className="art-label label-bottom">
-            MADE FOR THE WAY YOU READ
-          </div>
-        </div>
-      </section>
-      <section className="ticker">
-        <span>READ WITH INTENTION</span>
-        <i>✳</i>
-        <span>KEEP WHAT MATTERS</span>
-        <i>✳</i>
-        <span>MAKE SPACE TO THINK</span>
-        <i>✳</i>
-        <span>READ WITH INTENTION</span>
-        <i>✳</i>
-      </section>
-      <section className="intro-section" id="why">
-        <div className="section-index">
-          01 <span>—</span> A LITTLE MORE ROOM
-        </div>
-        <div className="intro-content">
-          <h2>
-            互联网很大。
-            <br />
-            <em>你的阅读空间，可以很安静。</em>
-          </h2>
-          <p>
-            值得收藏的文章，往往在某个忙碌时刻被匆匆划过。Folinel
-            把它们安顿好，让你回到自己的节奏。
-          </p>
-          <div className="feature-grid">
-            <article>
-              <span className="feature-number">01 / COLLECT</span>
-              <div className="feature-icon icon-lilac">
-                <Bookmark />
-              </div>
-              <h3>随手收藏，稍后认真读</h3>
-              <p>把文章带离信息流，放进属于自己的阅读列表。</p>
-            </article>
-            <article>
-              <span className="feature-number">02 / ORGANIZE</span>
-              <div className="feature-icon icon-sand">
-                <Layers3 />
-              </div>
-              <h3>用自己的方式整理</h3>
-              <p>文件夹、标签与星标，让每段阅读都有归处。</p>
-            </article>
-            <article>
-              <span className="feature-number">03 / REMEMBER</span>
-              <div className="feature-icon icon-sage">
-                <Sparkles />
-              </div>
-              <h3>留下读过的痕迹</h3>
-              <p>划线与想法和文章一起保存，灵感不再转瞬即逝。</p>
-            </article>
-          </div>
-        </div>
-      </section>
-      <section className="reading-section" id="how">
-        <div className="reading-visual">
-          <div className="book-shadow" />
-          <div className="reading-page">
-            <span className="reading-kicker">
-              THE LONG READS CLUB&nbsp; / &nbsp;ESSAY 014
-            </span>
-            <div className="reading-art">
-              <span className="reading-circle" />
-              <span className="reading-figure" />
-              <span className="reading-wave" />
-            </div>
-            <h3>
-              The gentle art
-              <br />
-              of noticing
-            </h3>
-            <p>
-              There is a particular kind of attention that changes the way a day
-              feels. It begins with looking, but it does not end there.
+              <span>收进安静的阅读库</span>
+            </h1>
+
+            <p className="hero-subtitle">
+              社交媒体解析与网页收藏，专注阅读与跨端同步。
             </p>
-            <div className="highlight">
-              To notice is to make a small home for the world inside yourself.
+
+            <div className="hero-release">
+              <a href="#platforms" className="cta-primary">
+                <Download size={15} aria-hidden="true" />
+                <span>客户端即将发布</span>
+              </a>
+              <p className="hero-platforms">
+                macOS · Windows · Linux · iOS · Android
+              </p>
             </div>
-            <div className="page-bottom">
-              <span>4 MIN LEFT</span>
-              <span>FOLINEL&nbsp; · &nbsp;READING ROOM</span>
+          </div>
+        </section>
+
+        <section
+          className="capabilities-section"
+          id="features"
+          aria-label="核心功能"
+        >
+          <div className="container">
+            <div className="capability-grid">
+              {CAPABILITIES.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <article key={item.title} className="capability-cell">
+                    <span className="capability-icon" aria-hidden="true">
+                      <Icon size={17} />
+                    </span>
+                    <h2>{item.title}</h2>
+                    <p>{item.description}</p>
+                  </article>
+                );
+              })}
             </div>
           </div>
-          <div className="margin-note">
-            <span>YOUR NOTE</span>
-            <p>
-              慢一点，才能看见
-              <br />
-              那些一直都在的东西。
-            </p>
-            <span>JUST NOW&nbsp; · &nbsp;↗</span>
-          </div>
-        </div>
-        <div className="reading-copy">
-          <div className="section-index">
-            02 <span>—</span> THE READING ROOM
-          </div>
-          <h2>
-            给好文章，
-            <br />
-            <em>一段完整的时间。</em>
-          </h2>
-          <p>
-            清爽的阅读界面，不被打断的注意力。读到喜欢的句子，轻轻划过；想到什么，就顺手记下。
-          </p>
-          <ul>
-            <li>
-              <Check />
-              去掉干扰，保留内容本身
-            </li>
-            <li>
-              <Check />
-              标记句子，写下自己的想法
-            </li>
-            <li>
-              <Check />
-              阅读进度自动随你同步
-            </li>
-          </ul>
-          <a className="underlined-link" href="#download">
-            查看支持平台 <ArrowRight size={16} />
-          </a>
-        </div>
-      </section>
-      <section className="collection-section">
-        <div>
-          <div className="section-index">
-            03 <span>—</span> YOUR OWN LITTLE LIBRARY
-          </div>
-          <h2>
-            收进来的东西，
-            <br />
-            <em>慢慢成为你的。</em>
-          </h2>
-          <p>每一次收藏、每一条笔记，都在悄悄组成一个更了解自己的地方。</p>
-          <a className="underlined-link" href="#download">
-            查看支持平台 <ArrowRight size={16} />
-          </a>
-        </div>
-        <div className="library-stack">
-          <div className="stack-top">
-            <span>YOUR LIBRARY</span>
-            <span>WEDNESDAY, SOMEWHERE</span>
-          </div>
-          <div className="library-row">
-            <span className="row-mark mark-blue">字</span>
-            <div>
-              <small>ESSAY&nbsp; · &nbsp;9 MIN</small>
-              <b>Why we keep returning to old stories</b>
+        </section>
+
+        <section
+          className="membership-section"
+          id="membership"
+          aria-label="会员方案"
+        >
+          <div className="container">
+            <div className="membership-card">
+              <div className="membership-head">
+                <div className="membership-badge">
+                  <Crown size={14} aria-hidden="true" />
+                  <span>会员方案</span>
+                </div>
+                <h2>免费起步，按需升级 Pro</h2>
+                <p>
+                  基础本地收藏、离线阅读与元数据同步永久免费；升级 Pro
+                  解锁全文云端备份、跨端全文检索与回访整理，也可按需加购 AI
+                  点数包。
+                </p>
+              </div>
+
+              <div className="membership-side">
+                <ul>
+                  {MEMBERSHIP_HIGHLIGHTS.map((item) => (
+                    <li key={item}>
+                      <Check size={15} aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="membership-actions">
+                  <Link to="/pricing" className="cta-secondary cta-sm">
+                    <span>查看完整定价</span>
+                  </Link>
+                  <Link to="/refund" className="membership-link">
+                    查看退款政策
+                  </Link>
+                </div>
+              </div>
             </div>
-            <span>◦</span>
-          </div>
-          <div className="library-row">
-            <span className="row-mark mark-rose">光</span>
-            <div>
-              <small>ART&nbsp; · &nbsp;6 MIN</small>
-              <b>The color of a quiet afternoon</b>
+
+            <div className="platform-bar" id="platforms">
+              <div className="platform-list" aria-label="计划支持平台">
+                {PLATFORMS.map((platform) => (
+                  <span key={platform} className="platform-chip">
+                    {platform}
+                  </span>
+                ))}
+              </div>
+              <div className="dev-status">
+                <span className="dev-dot" aria-hidden="true" />
+                <span>客户端开发中 · 网页端规划中</span>
+              </div>
             </div>
-            <span>✳</span>
           </div>
-          <div className="library-row">
-            <span className="row-mark mark-green">慢</span>
-            <div>
-              <small>FOLINEL NOTES&nbsp; · &nbsp;12 MIN</small>
-              <b>On finding the shape of a day</b>
-            </div>
-            <span>◦</span>
+        </section>
+      </main>
+
+      <footer className="footer-bar">
+        <div className="container footer-inner">
+          <div className="footer-left">
+            <Link to="/" className="brand-mark brand-mark-sm">
+              <img
+                src="/images/folinel-mark.svg"
+                alt=""
+                width={18}
+                height={18}
+              />
+              <span>folinel</span>
+            </Link>
+            <span className="footer-copy">© 2026 Folinel</span>
           </div>
-          <div className="library-row">
-            <span className="row-mark mark-yellow">想</span>
-            <div>
-              <small>JOURNAL&nbsp; · &nbsp;4 MIN</small>
-              <b>Collecting as a way of thinking</b>
-            </div>
-            <span>◦</span>
-          </div>
-          <div className="library-bottom">
-            <span>ALL STORIES&nbsp; · &nbsp;128</span>
-            <span>01 / 08</span>
-          </div>
+
+          <nav className="footer-links" aria-label="页脚链接">
+            <Link to="/terms">服务条款</Link>
+            <Link to="/privacy">隐私政策</Link>
+            <Link to="/refund">退款政策</Link>
+            {showStatus && <Link to="/status">服务状态</Link>}
+            <button type="button" className="footer-contact-btn">
+              联系我们
+            </button>
+          </nav>
         </div>
-      </section>
-      <section className="quote-section">
-        <div className="quote-mark">“</div>
-        <blockquote>
-          阅读，是给自己的生活
-          <br />
-          <em>留一块不被催促的地方。</em>
-        </blockquote>
-        <span>FOLINEL — A QUIET PLACE TO READ</span>
-      </section>
-      <section className="download-section" id="download">
-        <div className="section-index">
-          04 <span>—</span> YOUR NEXT CHAPTER
-        </div>
-        <h2>
-          留一点时间，
-          <br />
-          <em>给自己读完。</em>
-        </h2>
-        <p>从收藏一篇文章开始，把阅读慢慢带回生活。</p>
-        <p>客户端正在开发中，暂未开放下载。</p>
-        <div className="platforms">
-          <span>计划支持</span>
-          <span>MACOS&nbsp; · &nbsp;WINDOWS&nbsp; · &nbsp;LINUX</span>
-          <span>ANDROID · iOS</span>
-        </div>
-        <div className="download-flower">✳</div>
-      </section>
-      <footer className="site-footer">
-        <a className="brand-lockup" href="/">
-          <img src="/images/folinel-mark.png" alt="" />
-          <span>folinel</span>
-        </a>
-        <span className="footer-note">让值得阅读的内容，回到你身边。</span>
-        <nav>
-          <a href="#why">关于</a>
-          {showStatus && (
-            <a href="/status">
-              <CirclePlay size={14} />
-              服务状态
-            </a>
-          )}
-          <span>© 2026 FOLINEL</span>
-        </nav>
       </footer>
-    </main>
+    </div>
   );
 }
