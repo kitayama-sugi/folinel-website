@@ -19,9 +19,9 @@ export function AuthShell({
     <div className="auth-shell">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Folinel 首页">
-            <img src="/images/folinel-mark.svg" alt="" width={22} height={22} />
-            <span>folinel</span>
+          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
+            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
+            <span>Lateron</span>
           </Link>
 
           <Link to="/" className="nav-link legal-back">
@@ -35,8 +35,8 @@ export function AuthShell({
         <section className="auth-card">
           <div className="auth-head">
             <img
-              src="/images/folinel-app-icon.png"
-              alt="Folinel"
+              src="/images/lateron-app-icon.png"
+              alt="Lateron"
               className="auth-icon"
               width={44}
               height={44}

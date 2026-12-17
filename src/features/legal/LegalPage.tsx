@@ -27,9 +27,9 @@ export function LegalPage({
     <div className="legal-shell">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Folinel 首页">
-            <img src="/images/folinel-mark.svg" alt="" width={22} height={22} />
-            <span>folinel</span>
+          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
+            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
+            <span>Lateron</span>
           </Link>
 
           <Link to="/" className="nav-link legal-back">
@@ -76,14 +76,14 @@ export function LegalPage({
           <div className="footer-left">
             <Link to="/" className="brand-mark brand-mark-sm">
               <img
-                src="/images/folinel-mark.svg"
+                src="/images/lateron-mark.svg"
                 alt=""
                 width={18}
                 height={18}
               />
-              <span>folinel</span>
+              <span>Lateron</span>
             </Link>
-            <span className="footer-copy">© 2026 Folinel</span>
+            <span className="footer-copy">© 2026 Lateron</span>
           </div>
 
           <div className="footer-links">

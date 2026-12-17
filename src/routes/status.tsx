@@ -13,7 +13,7 @@ import { Network } from "../features/status/Network";
 import { Stream, initial } from "../features/status/Stream";
 import { Button } from "../components/button";
 export const Route = createFileRoute("/status")({
-  head: () => ({ meta: [{ title: "服务状态与网络诊断 · Folinel" }] }),
+  head: () => ({ meta: [{ title: "服务状态与网络诊断 · Lateron" }] }),
   component: StatusPage,
 });
 const url = (key: Target) => `https://api.whispera.ink${base}/${key}`;
@@ -42,8 +42,8 @@ function StatusPage() {
     <main className="dashboard">
       <header className="status-header">
         <Link to="/" className="status-brand">
-          <img src="/images/folinel-mark.svg" alt="" width={24} height={24} />
-          folinel
+          <img src="/images/lateron-mark.svg" alt="" width={24} height={24} />
+          Lateron
         </Link>
         <Link to="/" className="back-home">
           <ArrowLeft size={16} />

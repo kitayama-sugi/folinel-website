@@ -4,10 +4,10 @@ import { LegalPage } from "../features/legal/LegalPage";
 export const Route = createFileRoute("/refund")({
   head: () => ({
     meta: [
-      { title: "退款政策 · Folinel" },
+      { title: "退款政策 · Lateron" },
       {
         name: "description",
-        content: "Folinel 会员订阅、一次性购买与兑换码的取消及退款政策说明。",
+        content: "Lateron 会员订阅、一次性购买与兑换码的取消及退款政策说明。",
       },
     ],
   }),
@@ -19,13 +19,13 @@ function RefundPage() {
     <LegalPage
       title="退款政策"
       updatedAt="2026 年 12 月 17 日"
-      summary="我们希望每一笔付费都透明、安心。本政策说明 Folinel 会员的取消续费方式、退款适用范围及处理流程。"
+      summary="我们希望每一笔付费都透明、安心。本政策说明 Lateron 会员的取消续费方式、退款适用范围及处理流程。"
       active="refund"
     >
       <section>
         <h2>1. 适用范围</h2>
         <p>
-          本退款政策适用于通过 Folinel
+          本退款政策适用于通过 Lateron
           官网或指定官方渠道购买的数字化会员服务。如您所在地区法律规定了更有利于消费者的强制性退货或冷静期权利，我们将优先遵守当地法律规定。
         </p>
       </section>
@@ -81,7 +81,7 @@ function RefundPage() {
           ，并在邮件中提供：
         </p>
         <ul>
-          <li>您的 Folinel 注册邮箱；</li>
+          <li>您的 Lateron 注册邮箱；</li>
           <li>支付渠道订单号或付款凭证截图；</li>
           <li>简要退款原因（可选，用于帮助我们改进产品）。</li>
         </ul>

@@ -16,11 +16,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           name: "viewport",
           content: "width=device-width, initial-scale=1, viewport-fit=cover",
         },
-        { title: "Folinel — 社交媒体解析与网页收藏阅读空间" },
+        { title: "Lateron — 社交媒体解析与网页收藏阅读空间" },
         {
           name: "description",
           content:
-            "Folinel 是一款面向社交媒体解析与网页收藏的跨端阅读应用，帮你收下图文、文章与视频，在安静的空间里专注阅读、划线整理并多端同步。",
+            "Lateron 是一款面向社交媒体解析与网页收藏的跨端阅读应用，帮你收下图文、文章与视频，在安静的空间里专注阅读、划线整理并多端同步。",
         },
         { name: "theme-color", content: "#ffffff" },
       ],
@@ -28,9 +28,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         {
           rel: "icon",
           type: "image/svg+xml",
-          href: "/images/folinel-mark.svg",
+          href: "/images/lateron-mark.svg",
         },
-        { rel: "alternate icon", href: "/images/folinel-mark.png" },
+        { rel: "alternate icon", href: "/images/lateron-mark.png" },
       ],
     }),
     component: Root,

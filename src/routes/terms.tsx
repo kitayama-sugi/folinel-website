@@ -4,11 +4,11 @@ import { LegalPage } from "../features/legal/LegalPage";
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "服务条款 · Folinel" },
+      { title: "服务条款 · Lateron" },
       {
         name: "description",
         content:
-          "Folinel 服务条款，说明账号使用、内容解析、会员服务与双方权责。",
+          "Lateron 服务条款，说明账号使用、内容解析、会员服务与双方权责。",
       },
     ],
   }),
@@ -20,14 +20,14 @@ function TermsPage() {
     <LegalPage
       title="服务条款"
       updatedAt="2026 年 12 月 17 日"
-      summary="欢迎使用 Folinel。在注册账号、安装客户端或使用相关服务前，请仔细阅读本服务条款。"
+      summary="欢迎使用 Lateron。在注册账号、安装客户端或使用相关服务前，请仔细阅读本服务条款。"
       active="terms"
     >
       <section>
         <h2>1. 服务说明与运营主体</h2>
         <p>
-          Folinel（以下称“本服务”）由 <code>[待填写：运营主体全称]</code>
-          （以下称“我们”）提供，涵盖 Folinel 官网以及桌面端与移动端客户端应用。
+          Lateron（以下称“本服务”）由 <code>[待填写：运营主体全称]</code>
+          （以下称“我们”）提供，涵盖 Lateron 官网以及桌面端与移动端客户端应用。
         </p>
         <p>
           本服务面向个人内容收藏与阅读场景，提供社交媒体链接与公开网页解析、阅读排版、划线与批注、内容整理检索、跨设备内容同步以及可选的
@@ -59,7 +59,7 @@ function TermsPage() {
         <h2>3. 内容收藏、解析与知识产权</h2>
         <ul>
           <li>
-            Folinel
+            Lateron
             作为个人阅读与稍后读工具，仅响应您的主动操作在客户端本地对指定链接或分享文本进行提取与排版整理。
           </li>
           <li>
@@ -69,7 +69,7 @@ function TermsPage() {
             若您在客户端中自行配置了第三方站点凭据以访问个人可见内容，请确保该使用符合原平台的服务协议，并自行承担相关合规责任。
           </li>
           <li>
-            您在 Folinel
+            您在 Lateron
             中自行创作的笔记、批注与整理结构归您本人所有。我们仅在为您提供同步、备份或您主动触发的
             AI 辅助功能所必需的范围内处理相关数据。
           </li>

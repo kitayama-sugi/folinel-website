@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "folinel-website",
+      "name": "lateron-website",
       "dependencies": {
         "@radix-ui/react-slot": "^1.5.3",
         "@tanstack/react-query": "^5.108.7",

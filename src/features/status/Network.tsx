@@ -73,7 +73,7 @@ export function Network({
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `folinel-${Date.now()}.json`;
+    link.download = `lateron-${Date.now()}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

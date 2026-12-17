@@ -6,10 +6,10 @@ import { useState } from "react";
 export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
-      { title: "定价方案 · Folinel" },
+      { title: "定价方案 · Lateron" },
       {
         name: "description",
-        content: "Folinel 免费版、Pro 会员与 AI 点数包方案及计费规则说明。",
+        content: "Lateron 免费版、Pro 会员与 AI 点数包方案及计费规则说明。",
       },
     ],
   }),
@@ -144,9 +144,9 @@ function PricingPage() {
     <div className="pricing-shell">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Folinel 首页">
-            <img src="/images/folinel-mark.svg" alt="" width={22} height={22} />
-            <span>folinel</span>
+          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
+            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
+            <span>Lateron</span>
           </Link>
 
           <nav
@@ -203,7 +203,7 @@ function PricingPage() {
         <section className="pricing-hero">
           <div className="container">
             <span className="pricing-draft-pill">
-              方案预览 · 具体权益与价格以正式发布为准
+              方案预览 · 支付与点数包购买尚未开放
             </span>
             <h1>简单透明的定价</h1>
             <p>
@@ -278,8 +278,12 @@ function PricingPage() {
                 </ul>
 
                 <div className="tier-foot">
-                  <button type="button" className="cta-primary tier-cta">
-                    即将开放订阅
+                  <button
+                    type="button"
+                    className="cta-primary tier-cta"
+                    disabled
+                  >
+                    在线订阅尚未开放
                   </button>
                 </div>
               </article>
@@ -425,13 +429,13 @@ function PricingPage() {
               <div className="policy-bar-copy">
                 <ShieldCheck size={16} aria-hidden="true" />
                 <span>
-                  所有订阅与点数包规则遵循 Folinel{" "}
+                  所有订阅与点数包规则遵循 Lateron{" "}
                   <Link to="/terms">服务条款</Link> 与{" "}
                   <Link to="/refund">退款政策</Link>。
                 </span>
               </div>
               <Link to="/account" className="membership-link">
-                预览账号中心用量页
+                查看账号中心用量
               </Link>
             </div>
           </div>
@@ -443,14 +447,14 @@ function PricingPage() {
           <div className="footer-left">
             <Link to="/" className="brand-mark brand-mark-sm">
               <img
-                src="/images/folinel-mark.svg"
+                src="/images/lateron-mark.svg"
                 alt=""
                 width={18}
                 height={18}
               />
-              <span>folinel</span>
+              <span>Lateron</span>
             </Link>
-            <span className="footer-copy">© 2026 Folinel</span>
+            <span className="footer-copy">© 2026 Lateron</span>
           </div>
 
           <nav className="footer-links" aria-label="页脚链接">

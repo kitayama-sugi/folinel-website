@@ -4,11 +4,11 @@ import { LegalPage } from "../features/legal/LegalPage";
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "隐私政策 · Folinel" },
+      { title: "隐私政策 · Lateron" },
       {
         name: "description",
         content:
-          "Folinel 隐私政策，说明我们如何收集、使用、存储与保护您的账号与阅读数据。",
+          "Lateron 隐私政策，说明我们如何收集、使用、存储与保护您的账号与阅读数据。",
       },
     ],
   }),
@@ -20,13 +20,13 @@ function PrivacyPage() {
     <LegalPage
       title="隐私政策"
       updatedAt="2026 年 12 月 17 日"
-      summary="我们重视您的隐私与数据控制权。本政策说明 Folinel 收集哪些必要信息、本地解析如何工作，以及您对自身数据享有哪些权利。"
+      summary="我们重视您的隐私与数据控制权。本政策说明 Lateron 收集哪些必要信息、本地解析如何工作，以及您对自身数据享有哪些权利。"
       active="privacy"
     >
       <section>
         <h2>1. 数据控制者与适用范围</h2>
         <p>
-          本隐私政策适用于 <code>[待填写：运营主体全称]</code> 提供的 Folinel
+          本隐私政策适用于 <code>[待填写：运营主体全称]</code> 提供的 Lateron
           官网、桌面端与移动端客户端及相关同步与账号服务。
         </p>
       </section>
@@ -58,13 +58,13 @@ function PrivacyPage() {
         <h2>3. 本地解析与凭据隔离说明</h2>
         <ul>
           <li>
-            Folinel 采用<strong>本地优先</strong>
+            Lateron 采用<strong>本地优先</strong>
             架构：网页与社交媒体链接的提取在您的设备本地执行，您收藏的内容库亦保存在本机以支持离线访问。
           </li>
           <li>
             如果您为提升特定平台的解析效果而在客户端中配置了站点的 Cookie
             或访问凭据，该凭据仅保存在当前设备的系统安全存储中，仅在您本机访问对应目标站点时使用，
-            <strong>不会上传至 Folinel 服务器</strong>。
+            <strong>不会上传至 Lateron 服务器</strong>。
           </li>
         </ul>
       </section>
@@ -80,7 +80,7 @@ function PrivacyPage() {
             若使用您自行配置的第三方模型接口，请求将按您的配置直接发送至对应服务商，其数据处理遵循该服务商的隐私政策；
           </li>
           <li>
-            若使用 Folinel 官方提供的 AI
+            若使用 Lateron 官方提供的 AI
             服务，相关请求仅用于实时生成回复与必要的额度计量，我们不会使用您的私人收藏或笔记去训练通用模型。
           </li>
         </ul>

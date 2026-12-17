@@ -54,9 +54,9 @@ function HomePage() {
     <div className="home-page">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Folinel 首页">
-            <img src="/images/folinel-mark.svg" alt="" width={22} height={22} />
-            <span>folinel</span>
+          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
+            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
+            <span>Lateron</span>
           </Link>
 
           <nav
@@ -109,8 +109,8 @@ function HomePage() {
         <section className="hero-section">
           <div className="container">
             <img
-              src="/images/folinel-app-icon.png"
-              alt="Folinel"
+              src="/images/lateron-app-icon.png"
+              alt="Lateron"
               className="hero-icon"
               width={64}
               height={64}
@@ -223,14 +223,14 @@ function HomePage() {
           <div className="footer-left">
             <Link to="/" className="brand-mark brand-mark-sm">
               <img
-                src="/images/folinel-mark.svg"
+                src="/images/lateron-mark.svg"
                 alt=""
                 width={18}
                 height={18}
               />
-              <span>folinel</span>
+              <span>Lateron</span>
             </Link>
-            <span className="footer-copy">© 2026 Folinel</span>
+            <span className="footer-copy">© 2026 Lateron</span>
           </div>
 
           <nav className="footer-links" aria-label="页脚链接">

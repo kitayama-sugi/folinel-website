@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 site=$PWD
-server=$(cd ../folinel-server && pwd)
+server=$(cd ../lateron-server && pwd)
 binary=$server/apps/crdt_sync/build/cli/linux_x64/bundle/bin/crdt_sync
 caddy=${CADDY_BIN:-caddy}
 command -v "$caddy" >/dev/null || { echo '请安装 Caddy 或设置 CADDY_BIN。' >&2; exit 1; }
