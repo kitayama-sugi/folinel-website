@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { SiteNoticeBanner } from "../components/SiteNoticeBanner";
 import {
   getAlternateLinks,
   getHtmlLang,
@@ -70,6 +71,7 @@ function Root() {
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
+          <SiteNoticeBanner />
           <Outlet />
         </QueryClientProvider>
         <Scripts />

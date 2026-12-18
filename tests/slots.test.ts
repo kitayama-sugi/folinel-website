@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   DEFAULT_RELEASE_MANIFEST,
+  SITE_SLOTS,
   fetchPricingCatalog,
   fetchReleaseManifest,
+  fetchSiteNotice,
   isExternalActionUrl,
+  isSiteNoticeActive,
   normalizePricingCatalog,
   normalizeReleaseManifest,
+  normalizeSiteNotice,
   sanitizeActionUrl,
 } from "../src/lib/slots";
+import { PLATFORM_ICONS } from "../src/components/platformIcons";
 
 const originalFetch = globalThis.fetch;
 
@@ -25,6 +30,8 @@ describe("content & API slots", () => {
     );
     expect(sanitizeActionUrl("javascript:alert(1)")).toBeNull();
     expect(sanitizeActionUrl("//evil.example/a.dmg")).toBeNull();
+    expect(sanitizeActionUrl("/\\evil.example/a.dmg")).toBeNull();
+    expect(sanitizeActionUrl("/\n/evil.example/a.dmg")).toBeNull();
     expect(sanitizeActionUrl("   ")).toBeNull();
 
     expect(isExternalActionUrl("https://cdn.lateron.app/app.dmg")).toBe(true);
@@ -113,8 +120,16 @@ describe("content & API slots", () => {
   });
 
   test("fetch helpers pull same-origin slot endpoints and normalize responses", async () => {
-    globalThis.fetch = (async (input: string | URL | Request) => {
+    const requests: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
       const path = String(input);
+      requests.push(path);
+      expect(init?.method).toBe("GET");
+      expect(init?.credentials).toBe("omit");
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
       if (path === "/api/v1/releases/latest") {
         return Response.json({
           data: {
@@ -132,13 +147,130 @@ describe("content & API slots", () => {
       });
     }) as typeof fetch;
 
-    const release = await fetchReleaseManifest("/api/v1/releases/latest");
+    const release = await fetchReleaseManifest(SITE_SLOTS.endpoints.releases);
     expect(release.version).toBe("0.9.1");
     expect(release.artifacts["ios-app-store"]?.url).toBe(
       "https://apps.apple.com/app/lateron",
     );
 
-    const pricing = await fetchPricingCatalog("/api/v1/pricing");
+    const pricing = await fetchPricingCatalog(SITE_SLOTS.endpoints.pricing);
     expect(pricing.pro?.checkoutUrl).toBe("/checkout/pro");
+    expect(requests).toEqual(["/api/v1/releases/latest", "/api/v1/pricing"]);
+  });
+
+  test("normalizes site notice payloads, validates time window, and blocks unsafe URLs", async () => {
+    expect(SITE_SLOTS.endpoints.notice).toBeNull();
+    expect(normalizeSiteNotice(null)).toBeNull();
+    expect(normalizeSiteNotice({ data: null })).toBeNull();
+    expect(
+      normalizeSiteNotice({ enabled: false, message: "Hidden" }),
+    ).toBeNull();
+    expect(normalizeSiteNotice({ data: { message: "   " } })).toBeNull();
+
+    const active = normalizeSiteNotice({
+      data: {
+        id: "launch-2026",
+        badge: "公告",
+        message: "早鸟优惠进行中",
+        actionLabel: "查看方案",
+        actionUrl: "/pricing",
+        tone: "promo",
+        dismissible: true,
+        startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-12-31T23:59:59Z",
+      },
+    });
+    expect(active).toEqual({
+      id: "launch-2026",
+      badge: "公告",
+      message: "早鸟优惠进行中",
+      actionLabel: "查看方案",
+      actionUrl: "/pricing",
+      tone: "promo",
+      dismissible: true,
+      startsAt: "2026-01-01T00:00:00Z",
+      endsAt: "2026-12-31T23:59:59Z",
+    });
+
+    expect(isSiteNoticeActive(active, Date.parse("2026-06-01T00:00:00Z"))).toBe(
+      true,
+    );
+    expect(isSiteNoticeActive(active, Date.parse("2025-12-31T00:00:00Z"))).toBe(
+      false,
+    );
+    expect(isSiteNoticeActive(active, Date.parse("2027-01-01T00:00:00Z"))).toBe(
+      false,
+    );
+
+    const unsafeLink = normalizeSiteNotice({
+      message: "维护提醒",
+      tone: "unknown-tone",
+      actionLabel: "点击",
+      actionUrl: "javascript:alert(1)",
+    });
+    expect(unsafeLink).toEqual({
+      id: "维护提醒",
+      badge: undefined,
+      message: "维护提醒",
+      actionLabel: undefined,
+      actionUrl: null,
+      tone: "info",
+      dismissible: true,
+      startsAt: null,
+      endsAt: null,
+    });
+
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      expect(String(input)).toBe("/api/v1/site/notice");
+      expect(init?.method).toBe("GET");
+      expect(init?.credentials).toBe("omit");
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      return Response.json({
+        data: {
+          id: "n-1",
+          message: "v1.0 已发布",
+          tone: "warning",
+          dismissible: false,
+        },
+      });
+    }) as typeof fetch;
+
+    const fetched = await fetchSiteNotice("/api/v1/site/notice");
+    expect(fetched).toEqual({
+      id: "n-1",
+      badge: undefined,
+      message: "v1.0 已发布",
+      actionLabel: undefined,
+      actionUrl: null,
+      tone: "warning",
+      dismissible: false,
+      startsAt: null,
+      endsAt: null,
+    });
+  });
+
+  test("exposes desktop/mobile and per-feature screenshot slots plus official SVG platform icons", () => {
+    expect(SITE_SLOTS.productPreview).toEqual({
+      lightImage: null,
+      darkImage: null,
+      mobileLightImage: null,
+      mobileDarkImage: null,
+    });
+    expect(Object.keys(SITE_SLOTS.featurePreviews).sort()).toEqual([
+      "organize",
+      "parse",
+      "read",
+      "sync",
+    ]);
+    for (const [id, icon] of Object.entries(PLATFORM_ICONS)) {
+      expect(icon.paths.length, `icon ${id}`).toBeGreaterThan(0);
+      for (const path of icon.paths) {
+        expect(path.d.length, `icon ${id} path`).toBeGreaterThan(20);
+        expect(path.fill.length, `icon ${id} fill`).toBeGreaterThan(0);
+      }
+    }
   });
 });

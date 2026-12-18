@@ -9,7 +9,15 @@ import {
 } from "../lib/slots";
 import * as m from "../paraglide/messages.js";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Menu, Minus, ShieldCheck, Sparkles, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Menu,
+  Minus,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 
 export const Route = createFileRoute("/pricing")({
@@ -220,6 +228,34 @@ function PricingPage() {
       range: m.pricing_tier_4_range(),
       cost: m.pricing_tier_4_cost(),
       hint: m.pricing_tier_4_hint(),
+    },
+  ];
+
+  const pricingFaqs = [
+    {
+      key: "expiry",
+      question: m.pricing_faq_1_q(),
+      answer: m.pricing_faq_1_a(),
+    },
+    {
+      key: "ai_order",
+      question: m.pricing_faq_2_q(),
+      answer: m.pricing_faq_2_a(),
+    },
+    {
+      key: "local_parse",
+      question: m.pricing_faq_3_q(),
+      answer: m.pricing_faq_3_a(),
+    },
+    {
+      key: "devices",
+      question: m.pricing_faq_4_q(),
+      answer: m.pricing_faq_4_a(),
+    },
+    {
+      key: "redeem_refund",
+      question: m.pricing_faq_5_q(),
+      answer: m.pricing_faq_5_a(),
     },
   ];
 
@@ -555,6 +591,35 @@ function PricingPage() {
               <Link to="/account" className="membership-link">
                 {m.pricing_policy_account_link()}
               </Link>
+            </div>
+          </div>
+        </section>
+
+        <section
+          className="pricing-faq"
+          id="faq"
+          aria-label={m.pricing_faq_aria()}
+        >
+          <div className="container">
+            <header className="pricing-section-head">
+              <h2>{m.pricing_faq_title()}</h2>
+              <p>{m.pricing_faq_desc()}</p>
+            </header>
+
+            <div className="faq-list">
+              {pricingFaqs.map((item) => (
+                <details key={item.key} className="faq-item">
+                  <summary className="faq-summary">
+                    <span>{item.question}</span>
+                    <ChevronDown
+                      size={16}
+                      aria-hidden="true"
+                      className="faq-chevron"
+                    />
+                  </summary>
+                  <p className="faq-answer">{item.answer}</p>
+                </details>
+              ))}
             </div>
           </div>
         </section>

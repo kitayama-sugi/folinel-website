@@ -27,13 +27,15 @@ bun run build
 3. 在 `src/lib/i18n.ts` 的 `LOCALE_META` 与 `vite.config.ts` 的 `LOCALES` 中登记该语言；
 4. 运行 `bun run test && bun run build` 校验翻译完整性并预渲染对应语言页面。
 
-## 预留插槽（截图 / 下载清单 / 定价接口）
+## 截图插槽与官网接口
 
-在 `src/lib/slots.ts` 的 `SITE_SLOTS` 中集中管理后续可接入的资源与同源接口（默认留空时不发额外请求，页面保持静态内容完整展示）：
+`src/lib/slots.ts` 的 `SITE_SLOTS` 集中管理截图和同源接口。下载与定价在浏览器端匿名读取，未配置或请求失败时保留页面默认内容。超级管理员可在配套后台「官网配置」发布，刷新页面即可查看新值。
 
-- `SITE_SLOTS.productPreview`：填写真实浅色/暗黑截图路径（如 `/images/preview-light.png`、`/images/preview-dark.png`）后，首页自动将纯 CSS 界面示意替换为真实截图；
-- `SITE_SLOTS.endpoints.releases`：填写同源版本清单接口（如 `/api/v1/releases/latest`）后，`/download` 自动显示版本号、更新日志与各平台直链下载；
-- `SITE_SLOTS.endpoints.pricing`：填写同源定价接口（如 `/api/v1/pricing`）后，`/pricing` 自动以服务端价格、早鸟状态与购买链接覆盖静态兜底值。
+- `SITE_SLOTS.productPreview`：填写真实桌面/移动端浅色与暗黑截图路径（`lightImage` / `darkImage` / `mobileLightImage` / `mobileDarkImage`）后，首页首屏自动替换为真实双端截图；
+- `SITE_SLOTS.featurePreviews`：为首页功能卡片区（`parse` / `read` / `organize` / `sync`）分别填入浅深截图路径后，对应卡片自动替换为真实截图；
+- `SITE_SLOTS.endpoints.releases`：`/download` 从 `GET /api/v1/releases/latest` 获取版本号、更新日志与各平台直链；
+- `SITE_SLOTS.endpoints.pricing`：`/pricing` 从 `GET /api/v1/pricing` 获取价格、早鸟状态和固定购买链接。各语言共用覆盖值，留空的文案沿用本地翻译；
+- `SITE_SLOTS.endpoints.notice`：预留全站顶部通知横幅插槽（默认 `null` 不发请求；填入如 `/api/v1/site/notice` 后，返回有效通知时自动在全站顶部展示，支持 `info` / `promo` / `warning` 样式、可选徽标与跳转链接、生效时间窗 `startsAt` / `endsAt` 及按 `id` 记忆关闭状态）。
 
 ## 官网账号接口
 

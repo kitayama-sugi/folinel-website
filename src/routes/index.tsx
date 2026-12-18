@@ -1,52 +1,20 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Download, Menu, X } from "lucide-react";
+import { useState } from "react";
 import { BrandLogo } from "../components/BrandLogo";
+import { FeatureShowcase } from "../components/FeatureShowcase";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { NavAuthActions } from "../components/NavAuthActions";
 import { ProductPreview } from "../components/ProductPreview";
+import { Reveal } from "../components/Reveal";
+import { SupportedSources } from "../components/SupportedSources";
 import { ThemeToggle } from "../components/ThemeToggle";
 import * as m from "../paraglide/messages.js";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  BookOpen,
-  Download,
-  FolderKanban,
-  Link2,
-  Menu,
-  RefreshCw,
-  X,
-} from "lucide-react";
-import { useState } from "react";
 
 export const Route = createFileRoute("/")({ component: HomePage });
 
 function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false);
-
-  const capabilities = [
-    {
-      key: "parse",
-      icon: Link2,
-      title: m.home_capability_parse_title(),
-      description: m.home_capability_parse_desc(),
-    },
-    {
-      key: "read",
-      icon: BookOpen,
-      title: m.home_capability_read_title(),
-      description: m.home_capability_read_desc(),
-    },
-    {
-      key: "organize",
-      icon: FolderKanban,
-      title: m.home_capability_organize_title(),
-      description: m.home_capability_organize_desc(),
-    },
-    {
-      key: "sync",
-      icon: RefreshCw,
-      title: m.home_capability_sync_title(),
-      description: m.home_capability_sync_desc(),
-    },
-  ];
 
   return (
     <div className="home-page">
@@ -99,17 +67,20 @@ function HomePage() {
 
       <main className="home-main">
         <section className="hero-section">
-          <div className="container">
-            <h1 className="hero-title">
+          <div className="hero-ambient" aria-hidden="true" />
+          <div className="container hero-container">
+            <h1 className="hero-title hero-enter hero-enter-1">
               {m.home_hero_title_line1()}
               <br />
               <span>{m.home_hero_title_line2()}</span>
             </h1>
 
-            <p className="hero-subtitle">{m.home_hero_subtitle()}</p>
+            <p className="hero-subtitle hero-enter hero-enter-2">
+              {m.home_hero_subtitle()}
+            </p>
 
-            <div className="hero-release">
-              <Link to="/download" className="cta-primary">
+            <div className="hero-release hero-enter hero-enter-3">
+              <Link to="/download" className="cta-primary cta-hero">
                 <Download size={15} aria-hidden="true" />
                 <span>{m.home_hero_cta()}</span>
               </Link>
@@ -121,33 +92,20 @@ function HomePage() {
         </section>
 
         <section className="preview-section" aria-label={m.home_preview_aria()}>
-          <div className="container">
-            <ProductPreview />
-          </div>
-        </section>
-
-        <section
-          className="capabilities-section"
-          id="features"
-          aria-label={m.home_capabilities_aria()}
-        >
-          <div className="container">
-            <div className="capability-grid">
-              {capabilities.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <article key={item.key} className="capability-cell">
-                    <span className="capability-icon" aria-hidden="true">
-                      <Icon size={17} />
-                    </span>
-                    <h2>{item.title}</h2>
-                    <p>{item.description}</p>
-                  </article>
-                );
-              })}
+          <div className="container container-showcase">
+            <div className="hero-enter hero-enter-4">
+              <ProductPreview />
             </div>
           </div>
         </section>
+
+        <Reveal>
+          <FeatureShowcase />
+        </Reveal>
+
+        <Reveal delayMs={60}>
+          <SupportedSources />
+        </Reveal>
       </main>
 
       <footer className="footer-bar">

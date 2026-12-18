@@ -51,25 +51,60 @@ export interface PricingCatalogOverride {
   packs?: Partial<Record<AiPackKey, AiPackOverride>>;
 }
 
+export type SiteNoticeTone = "info" | "promo" | "warning";
+
+export interface SiteNotice {
+  id: string;
+  message: string;
+  badge?: string;
+  actionLabel?: string;
+  actionUrl?: string | null;
+  tone: SiteNoticeTone;
+  dismissible: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}
+
+export type FeatureShowcaseKey = "parse" | "read" | "organize" | "sync";
+
+export interface ImagePairSlot {
+  lightImage: string | null;
+  darkImage: string | null;
+}
+
 /**
  * Centralized content & API slot configuration.
  *
- * Fill in these values when assets or backend endpoints are ready:
+ * The preview images are optional; public API paths use the site's origin.
  * - `productPreview`: set public image paths (e.g. "/images/preview-light.png")
- *   to replace the built-in pure-CSS homepage preview.
+ *   to replace the built-in pure-CSS homepage preview (desktop + mobile).
+ * - `featurePreviews`: per-feature screenshot slots for the interactive homepage
+ *   feature showcase (`parse`, `read`, `organize`, `sync`).
  * - `endpoints.releases`: same-origin API path (e.g. "/api/v1/releases/latest")
  *   returning a ReleaseManifest (or `{ data: ReleaseManifest }`).
  * - `endpoints.pricing`: same-origin API path (e.g. "/api/v1/pricing")
  *   returning a PricingCatalogOverride (or `{ data: PricingCatalogOverride }`).
+ * - `endpoints.notice`: optional same-origin API path (e.g. "/api/v1/site/notice")
+ *   returning a SiteNotice (or `{ data: SiteNotice | null }`). When unset, empty,
+ *   outside its active time window, or dismissed by the visitor, nothing renders.
  */
 export const SITE_SLOTS = {
   productPreview: {
     lightImage: null as string | null,
     darkImage: null as string | null,
+    mobileLightImage: null as string | null,
+    mobileDarkImage: null as string | null,
   },
+  featurePreviews: {
+    parse: { lightImage: null, darkImage: null },
+    read: { lightImage: null, darkImage: null },
+    organize: { lightImage: null, darkImage: null },
+    sync: { lightImage: null, darkImage: null },
+  } as Record<FeatureShowcaseKey, ImagePairSlot>,
   endpoints: {
-    releases: null as string | null,
-    pricing: null as string | null,
+    releases: "/api/v1/releases/latest",
+    pricing: "/api/v1/pricing",
+    notice: null as string | null,
   },
 };
 
@@ -93,11 +128,12 @@ const DOWNLOAD_TARGET_KEYS = new Set<DownloadTargetKey>([
 ]);
 
 const AI_PACK_KEYS: readonly AiPackKey[] = ["small", "medium", "large"];
+const SITE_NOTICE_TONES = new Set<SiteNoticeTone>(["info", "promo", "warning"]);
 
 export function sanitizeActionUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[\\\p{Cc}]/u.test(trimmed)) return null;
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     return trimmed;
   }
@@ -221,6 +257,68 @@ export function normalizePricingCatalog(raw: unknown): PricingCatalogOverride {
   return result;
 }
 
+function readOptionalTimestamp(value: unknown): string | null {
+  const raw = readOptionalString(value);
+  if (!raw) return null;
+  return Number.isNaN(Date.parse(raw)) ? null : raw;
+}
+
+export function normalizeSiteNotice(raw: unknown): SiteNotice | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  const payload =
+    "data" in record
+      ? record.data && typeof record.data === "object"
+        ? (record.data as Record<string, unknown>)
+        : null
+      : record;
+  if (!payload) return null;
+  if (payload.enabled === false) return null;
+
+  const message = readOptionalString(payload.message);
+  if (!message) return null;
+
+  const toneCandidate = readOptionalString(payload.tone);
+  const tone: SiteNoticeTone =
+    toneCandidate && SITE_NOTICE_TONES.has(toneCandidate as SiteNoticeTone)
+      ? (toneCandidate as SiteNoticeTone)
+      : "info";
+
+  const actionUrl = sanitizeActionUrl(payload.actionUrl);
+  const actionLabel = actionUrl
+    ? readOptionalString(payload.actionLabel)
+    : undefined;
+
+  return {
+    id: readOptionalString(payload.id) ?? message,
+    message,
+    badge: readOptionalString(payload.badge),
+    actionLabel,
+    actionUrl: actionLabel ? actionUrl : null,
+    tone,
+    dismissible:
+      typeof payload.dismissible === "boolean" ? payload.dismissible : true,
+    startsAt: readOptionalTimestamp(payload.startsAt),
+    endsAt: readOptionalTimestamp(payload.endsAt),
+  };
+}
+
+export function isSiteNoticeActive(
+  notice: SiteNotice | null | undefined,
+  nowMs: number = Date.now(),
+): notice is SiteNotice {
+  if (!notice) return false;
+  if (notice.startsAt) {
+    const startMs = Date.parse(notice.startsAt);
+    if (!Number.isNaN(startMs) && nowMs < startMs) return false;
+  }
+  if (notice.endsAt) {
+    const endMs = Date.parse(notice.endsAt);
+    if (!Number.isNaN(endMs) && nowMs >= endMs) return false;
+  }
+  return true;
+}
+
 export async function fetchReleaseManifest(
   endpoint: string,
   signal?: AbortSignal,
@@ -235,6 +333,14 @@ export async function fetchPricingCatalog(
 ): Promise<PricingCatalogOverride> {
   const { body } = await apiRequest<unknown>(endpoint, { signal });
   return normalizePricingCatalog(body);
+}
+
+export async function fetchSiteNotice(
+  endpoint: string,
+  signal?: AbortSignal,
+): Promise<SiteNotice | null> {
+  const { body } = await apiRequest<unknown>(endpoint, { signal });
+  return normalizeSiteNotice(body);
 }
 
 export function useReleaseManifest(
@@ -261,4 +367,17 @@ export function usePricingCatalog(
     staleTime: 5 * 60_000,
   });
   return query.data;
+}
+
+export function useSiteNotice(
+  endpoint: string | null = SITE_SLOTS.endpoints.notice,
+): SiteNotice | null {
+  const query = useQuery({
+    queryKey: ["slots", "notice", endpoint],
+    queryFn: ({ signal }) => fetchSiteNotice(endpoint!, signal),
+    enabled: typeof window !== "undefined" && Boolean(endpoint),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return isSiteNoticeActive(query.data) ? query.data : null;
 }
