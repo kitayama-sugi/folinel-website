@@ -12,6 +12,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BrandLogo } from "../components/BrandLogo";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { getAccountSession, signOut } from "../features/auth/api";
 import { setSessionToken, useSessionToken } from "../features/auth/session";
 import {
@@ -145,11 +147,9 @@ function AccountPage() {
     <div className="account-shell">
       <header className="nav-bar">
         <div className="nav-inner nav-inner-wide">
-          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
-            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
-            <span>Lateron</span>
-          </Link>
+          <BrandLogo />
           <div className="account-topbar-right">
+            <ThemeToggle />
             <Link to="/" className="nav-link legal-back">
               <ArrowLeft size={15} aria-hidden="true" />
               <span>返回官网</span>

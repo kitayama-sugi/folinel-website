@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
+import { ThemeToggle } from "../../components/ThemeToggle";
 
 interface AuthShellProps {
   title: string;
@@ -19,15 +21,15 @@ export function AuthShell({
     <div className="auth-shell">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
-            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
-            <span>Lateron</span>
-          </Link>
+          <BrandLogo />
 
-          <Link to="/" className="nav-link legal-back">
-            <ArrowLeft size={15} aria-hidden="true" />
-            <span>返回首页</span>
-          </Link>
+          <div className="nav-actions">
+            <ThemeToggle />
+            <Link to="/" className="nav-link legal-back">
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>返回首页</span>
+            </Link>
+          </div>
         </div>
       </header>
 

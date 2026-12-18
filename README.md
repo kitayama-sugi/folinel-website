@@ -15,7 +15,7 @@ bun run build
 
 构建生成路由树，再执行类型检查。首次运行独立 `bun run typecheck` 前需要生成路由树。开发服务器把 `/api` 请求代理至本机 8098 端口的 Caddy。没有配置本地网关时，首页仍可预览，状态页显示配置不可达。不要在浏览器内配置管理账号或正式同步的凭据。
 
-向官网静态目录 `/srv/folinel/site` 发布 `dist/client/` 的内容，确保 `index.html` 和 `status/index.html` 同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 lateron-server 的 Caddyfile 与新 API。直接使用静态服务器只能预览界面，状态页访问开关由 Caddy 负责。
+向官网静态目录（与相邻 `lateron-server` 的 `deploy/Caddyfile` 中站点 `root` 一致）发布 `dist/client/` 的内容，确保 `index.html` 和 `status/index.html` 同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 `lateron-server` 的 Caddyfile 与新 API。直接使用静态服务器只能预览界面，状态页访问开关由 Caddy 负责。
 
 ## Linux 本地联调
 

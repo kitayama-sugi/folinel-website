@@ -11,7 +11,9 @@ import {
 } from "../features/status/probes";
 import { Network } from "../features/status/Network";
 import { Stream, initial } from "../features/status/Stream";
+import { BrandLogo } from "../components/BrandLogo";
 import { Button } from "../components/button";
+import { ThemeToggle } from "../components/ThemeToggle";
 export const Route = createFileRoute("/status")({
   head: () => ({ meta: [{ title: "服务状态与网络诊断 · Lateron" }] }),
   component: StatusPage,
@@ -41,14 +43,14 @@ function StatusPage() {
   return (
     <main className="dashboard">
       <header className="status-header">
-        <Link to="/" className="status-brand">
-          <img src="/images/lateron-mark.svg" alt="" width={24} height={24} />
-          Lateron
-        </Link>
-        <Link to="/" className="back-home">
-          <ArrowLeft size={16} />
-          回到首页
-        </Link>
+        <BrandLogo size="status" />
+        <div className="nav-actions">
+          <ThemeToggle />
+          <Link to="/" className="back-home">
+            <ArrowLeft size={16} />
+            回到首页
+          </Link>
+        </div>
       </header>
       {!visible ? (
         <h1>服务状态页已关闭</h1>

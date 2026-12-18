@@ -24,7 +24,7 @@ export BETTER_AUTH_SECRET=$(bun -e 'console.log(crypto.randomUUID())') BETTER_AU
 export SQLITE_DATABASE_PATH=$work/account.sqlite
 python3 - "$server" "$site" "$work" <<'PY'
 from pathlib import Path
-import socket, sys
+import re, socket, sys
 server, site, work = map(Path, sys.argv[1:])
 for port in (8790,18078,8098):
     with socket.socket() as sock:
@@ -34,7 +34,11 @@ config=(server/'deploy/Caddyfile').read_text()
 snippet=config.split('api.whispera.ink {',1)[0]
 website=config.split('\nwhispera.ink {\n',1)[1].split('www.whispera.ink {',1)[0]
 local='{\n admin off\n}\n'+snippet+'http://127.0.0.1:8098 {\n bind 127.0.0.1\n'+website
-(work/'Caddyfile').write_text(local.replace('127.0.0.1:8787','127.0.0.1:18078').replace('/srv/folinel/site',f'"{site}/dist/client"'))
+local=local.replace('127.0.0.1:8787','127.0.0.1:18078')
+local, replaced=re.subn(r'(^\s*root\s+\*\s+)\S+', lambda m: f'{m.group(1)}"{site}/dist/client"', local, flags=re.M)
+if not replaced:
+    raise SystemExit('未在 Caddyfile 的官网配置中找到 root 指令。')
+(work/'Caddyfile').write_text(local)
 PY
 "$binary" init
 "$binary" & pids+=("$!")

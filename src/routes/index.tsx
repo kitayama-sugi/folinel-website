@@ -1,3 +1,5 @@
+import { BrandLogo } from "../components/BrandLogo";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { useConfig } from "../features/status/probes";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -54,54 +56,56 @@ function HomePage() {
     <div className="home-page">
       <header className="nav-bar">
         <div className="nav-inner">
-          <Link to="/" className="brand-mark" aria-label="Lateron 首页">
-            <img src="/images/lateron-mark.svg" alt="" width={22} height={22} />
-            <span>Lateron</span>
-          </Link>
+          <BrandLogo />
 
-          <nav
-            className={`nav-links ${menuOpen ? "is-open" : ""}`}
-            aria-label="主导航"
-          >
-            <a href="#features" onClick={() => setMenuOpen(false)}>
-              功能
-            </a>
-            <Link to="/pricing" onClick={() => setMenuOpen(false)}>
-              定价
-            </Link>
-            {showStatus && (
-              <Link to="/status" onClick={() => setMenuOpen(false)}>
-                服务状态
+          <div className="nav-right">
+            <nav
+              className={`nav-links ${menuOpen ? "is-open" : ""}`}
+              aria-label="主导航"
+            >
+              <a href="#features" onClick={() => setMenuOpen(false)}>
+                功能
+              </a>
+              <Link to="/pricing" onClick={() => setMenuOpen(false)}>
+                定价
               </Link>
-            )}
+              {showStatus && (
+                <Link to="/status" onClick={() => setMenuOpen(false)}>
+                  服务状态
+                </Link>
+              )}
 
-            <div className="nav-auth">
-              <Link
-                to="/login"
-                className="nav-login-btn"
-                onClick={() => setMenuOpen(false)}
+              <div className="nav-auth">
+                <Link
+                  to="/login"
+                  className="nav-login-btn"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  登录
+                </Link>
+                <Link
+                  to="/register"
+                  className="nav-signup-btn"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  注册
+                </Link>
+              </div>
+            </nav>
+
+            <div className="nav-controls">
+              <ThemeToggle />
+              <button
+                type="button"
+                className="nav-toggle"
+                aria-expanded={menuOpen}
+                aria-label={menuOpen ? "关闭导航" : "打开导航"}
+                onClick={() => setMenuOpen((open) => !open)}
               >
-                登录
-              </Link>
-              <Link
-                to="/register"
-                className="nav-signup-btn"
-                onClick={() => setMenuOpen(false)}
-              >
-                注册
-              </Link>
+                {menuOpen ? <X size={19} /> : <Menu size={19} />}
+              </button>
             </div>
-          </nav>
-
-          <button
-            type="button"
-            className="nav-toggle"
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? "关闭导航" : "打开导航"}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? <X size={19} /> : <Menu size={19} />}
-          </button>
+          </div>
         </div>
       </header>
 
@@ -221,15 +225,7 @@ function HomePage() {
       <footer className="footer-bar">
         <div className="container footer-inner">
           <div className="footer-left">
-            <Link to="/" className="brand-mark brand-mark-sm">
-              <img
-                src="/images/lateron-mark.svg"
-                alt=""
-                width={18}
-                height={18}
-              />
-              <span>Lateron</span>
-            </Link>
+            <BrandLogo size="footer" />
             <span className="footer-copy">© 2026 Lateron</span>
           </div>
 

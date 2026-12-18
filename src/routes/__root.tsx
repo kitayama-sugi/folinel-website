@@ -6,6 +6,12 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import {
+  getThemePreference,
+  LIGHT_THEME_COLOR,
+  THEME_INIT_SCRIPT,
+} from "../lib/theme";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
@@ -22,7 +28,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           content:
             "Lateron 是一款面向社交媒体解析与网页收藏的跨端阅读应用，帮你收下图文、文章与视频，在安静的空间里专注阅读、划线整理并多端同步。",
         },
-        { name: "theme-color", content: "#ffffff" },
+        { name: "theme-color", content: LIGHT_THEME_COLOR },
       ],
       links: [
         {
@@ -32,14 +38,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         { rel: "alternate icon", href: "/images/lateron-mark.png" },
       ],
+      scripts: [{ children: THEME_INIT_SCRIPT }],
     }),
     component: Root,
   },
 );
 function Root() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    getThemePreference();
+  }, []);
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
