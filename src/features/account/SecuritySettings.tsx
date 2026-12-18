@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useResendCountdown, retrySeconds } from "../auth/hooks";
+import { setSessionEmail } from "../auth/session";
 import { errorMessage } from "../../lib/api";
+import * as m from "../../paraglide/messages.js";
 import { changePassword, confirmEmailChange, requestEmailChange } from "./api";
 
 export function SecuritySettings({ email }: { email: string }) {
@@ -35,9 +37,7 @@ export function SecuritySettings({ email }: { email: string }) {
       await password.mutateAsync();
       setCurrentPassword("");
       setNextPassword("");
-      setPasswordNotice(
-        "密码已更新，其他设备的登录会话已退出，当前会话保持登录。",
-      );
+      setPasswordNotice(m.security_password_updated());
     } catch {
       /* The mutation error is displayed below. */
     }
@@ -53,9 +53,7 @@ export function SecuritySettings({ email }: { email: string }) {
       setSentEmail(delivery.newEmail);
       setEmailCode("");
       countdown.start(60);
-      setEmailNotice(
-        `验证码已发送至 ${delivery.newEmail}，验证成功前不会更换原邮箱。`,
-      );
+      setEmailNotice(m.security_email_code_sent({ email: delivery.newEmail }));
     } catch (error) {
       countdown.start(retrySeconds(error));
     }
@@ -83,10 +81,11 @@ export function SecuritySettings({ email }: { email: string }) {
             : old,
       );
       void queryClient.invalidateQueries({ queryKey: ["account", "session"] });
+      setSessionEmail(user.email);
       setEmailCode("");
       setSentEmail("");
       setNextEmail("");
-      setEmailNotice("绑定邮箱已更换，其他登录会话已退出。当前会话保持登录。");
+      setEmailNotice(m.security_email_updated());
     } catch {
       /* The mutation error is displayed below. */
     }
@@ -95,11 +94,11 @@ export function SecuritySettings({ email }: { email: string }) {
   return (
     <div className="account-stack">
       <header className="account-section-head">
-        <h1>账号安全</h1>
-        <p>修改登录密码或更换账号绑定的电子邮箱。</p>
+        <h1>{m.security_title()}</h1>
+        <p>{m.security_desc()}</p>
       </header>
       <div className="account-panel">
-        <h2>修改登录密码</h2>
+        <h2>{m.security_password_title()}</h2>
         <form
           className="account-form"
           onSubmit={handlePassword}
@@ -107,26 +106,26 @@ export function SecuritySettings({ email }: { email: string }) {
         >
           <fieldset className="form-fields" disabled={password.isPending}>
             <label className="field">
-              <span>当前密码</span>
+              <span>{m.security_current_password()}</span>
               <input
                 type="password"
                 required
                 maxLength={128}
                 autoComplete="current-password"
-                placeholder="输入当前密码"
+                placeholder={m.security_current_password_placeholder()}
                 value={currentPassword}
                 onChange={(event) => setCurrentPassword(event.target.value)}
               />
             </label>
             <label className="field">
-              <span>新密码</span>
+              <span>{m.security_new_password()}</span>
               <input
                 type="password"
                 required
                 minLength={8}
                 maxLength={128}
                 autoComplete="new-password"
-                placeholder="8 至 128 个字符"
+                placeholder={m.auth_password_length_placeholder()}
                 value={nextPassword}
                 onChange={(event) => setNextPassword(event.target.value)}
               />
@@ -147,18 +146,17 @@ export function SecuritySettings({ email }: { email: string }) {
                 className="cta-primary"
                 disabled={password.isPending}
               >
-                {password.isPending ? "正在更新…" : "更新密码"}
+                {password.isPending
+                  ? m.security_password_updating()
+                  : m.security_password_submit()}
               </button>
             </div>
           </fieldset>
         </form>
       </div>
       <div className="account-panel">
-        <h2>更换绑定邮箱</h2>
-        <p className="panel-desc">
-          当前邮箱：{email}。为保护账号，需要在登录后的 15
-          分钟内申请并确认；如提示登录过久，请重新登录。
-        </p>
+        <h2>{m.security_email_title()}</h2>
+        <p className="panel-desc">{m.security_email_desc({ email })}</p>
         <form
           className="account-form"
           onSubmit={handleSendEmail}
@@ -166,7 +164,7 @@ export function SecuritySettings({ email }: { email: string }) {
         >
           <fieldset className="form-fields" disabled={emailBusy}>
             <label className="field">
-              <span>新邮箱地址</span>
+              <span>{m.security_new_email_label()}</span>
               <div className="inline-form">
                 <input
                   type="email"
@@ -188,10 +186,10 @@ export function SecuritySettings({ email }: { email: string }) {
                   <Mail size={14} aria-hidden="true" />
                   <span>
                     {sendEmail.isPending
-                      ? "正在发送…"
+                      ? m.security_email_sending()
                       : countdown.remaining
-                        ? `${countdown.remaining} 秒后重发`
-                        : "发送验证码"}
+                        ? m.auth_resend_in({ seconds: countdown.remaining })
+                        : m.security_email_send_code()}
                   </span>
                 </button>
               </div>
@@ -208,7 +206,7 @@ export function SecuritySettings({ email }: { email: string }) {
             disabled={emailBusy || !sentEmail || targetEmail !== sentEmail}
           >
             <label className="field">
-              <span>新邮箱验证码</span>
+              <span>{m.security_email_code_label()}</span>
               <input
                 type="text"
                 required
@@ -216,7 +214,7 @@ export function SecuritySettings({ email }: { email: string }) {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
-                placeholder="输入 6 位验证码"
+                placeholder={m.security_email_code_placeholder()}
                 value={emailCode}
                 onChange={(event) => setEmailCode(event.target.value)}
               />
@@ -227,7 +225,9 @@ export function SecuritySettings({ email }: { email: string }) {
                 className="cta-primary"
                 disabled={emailBusy || !sentEmail || targetEmail !== sentEmail}
               >
-                {confirmEmail.isPending ? "正在确认…" : "确认更换邮箱"}
+                {confirmEmail.isPending
+                  ? m.security_email_confirming()
+                  : m.security_email_confirm_submit()}
               </button>
             </div>
           </fieldset>

@@ -10,12 +10,13 @@ import {
   retrySeconds,
 } from "../features/auth/hooks";
 import { errorMessage } from "../lib/api";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "登录 · Lateron" },
-      { name: "description", content: "登录你的 Lateron 账号。" },
+      { title: m.login_meta_title() },
+      { name: "description", content: m.login_meta_description() },
     ],
   }),
   component: LoginPage,
@@ -28,9 +29,10 @@ function LoginPage() {
   const completeAuth = useAuthCompletion();
   const login = useMutation({
     mutationFn: async () => {
+      const normalizedEmail = email.trim().toLowerCase();
       const token = await signIn(email, password);
       setPassword("");
-      await completeAuth(token);
+      await completeAuth(token, normalizedEmail);
     },
   });
   const countdown = useResendCountdown();
@@ -47,12 +49,12 @@ function LoginPage() {
 
   return (
     <AuthShell
-      title="登录 Lateron"
-      subtitle="使用注册邮箱登录，管理账号安全、会员与用量。"
+      title={m.login_title()}
+      subtitle={m.login_subtitle()}
       footer={
         <>
-          <span>还没有账号？</span>
-          <Link to="/register">创建账号</Link>
+          <span>{m.login_no_account()}</span>
+          <Link to="/register">{m.login_create_account()}</Link>
         </>
       }
     >
@@ -63,7 +65,7 @@ function LoginPage() {
       >
         <fieldset className="form-fields" disabled={login.isPending}>
           <label className="field">
-            <span>邮箱</span>
+            <span>{m.auth_email_label()}</span>
             <input
               type="email"
               required
@@ -77,9 +79,9 @@ function LoginPage() {
 
           <div className="field">
             <div className="field-label-row">
-              <label htmlFor="login-password">密码</label>
+              <label htmlFor="login-password">{m.auth_password_label()}</label>
               <Link to="/forgot-password" className="field-inline-link">
-                忘记密码？
+                {m.login_forgot_password()}
               </Link>
             </div>
             <div className="input-with-action">
@@ -90,14 +92,16 @@ function LoginPage() {
                 maxLength={128}
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
-                placeholder="输入登录密码"
+                placeholder={m.login_password_placeholder()}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
               <button
                 type="button"
                 className="input-eye-btn"
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                aria-label={
+                  showPassword ? m.auth_hide_password() : m.auth_show_password()
+                }
                 onClick={() => setShowPassword((prev) => !prev)}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -118,10 +122,10 @@ function LoginPage() {
           >
             <span>
               {login.isPending
-                ? "正在登录…"
+                ? m.login_submitting()
                 : countdown.remaining
-                  ? `${countdown.remaining} 秒后重试`
-                  : "登录"}
+                  ? m.auth_retry_in({ seconds: countdown.remaining })
+                  : m.login_submit()}
             </span>
           </button>
         </fieldset>

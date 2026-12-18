@@ -1,6 +1,6 @@
 # Lateron 官网
 
-`/` 是产品首页，`/status` 是同一站点内的服务状态与网络诊断页。TanStack Start 使用 React、TypeScript、文件路由、TanStack Query 和 Tailwind CSS 4。基础按钮采用 shadcn/ui 的组合方式。Recharts 在出现测量样本后按需加载。
+`/` 是产品首页，`/download` 是全平台客户端下载页，`/pricing` 是定价与方案页，`/account` 是账号中心。项目基于 TanStack Start、React、TypeScript、文件路由、TanStack Query 和 Tailwind CSS 4，并采用静态预渲染部署。
 
 ## 开发和构建
 
@@ -13,22 +13,27 @@ bun test
 bun run build
 ```
 
-构建生成路由树，再执行类型检查。首次运行独立 `bun run typecheck` 前需要生成路由树。开发服务器把 `/api` 请求代理至本机 8098 端口的 Caddy。没有配置本地网关时，首页仍可预览，状态页显示配置不可达。不要在浏览器内配置管理账号或正式同步的凭据。
+构建生成路由树，再执行类型检查。首次运行独立 `bun run typecheck` 前需要生成路由树。开发服务器把 `/api` 请求代理至本机 8098 端口的 Caddy；没有配置本地网关时，静态页面仍可正常预览。不要在浏览器内配置管理账号或正式同步的凭据。
 
-向官网静态目录（与相邻 `lateron-server` 的 `deploy/Caddyfile` 中站点 `root` 一致）发布 `dist/client/` 的内容，确保 `index.html` 和 `status/index.html` 同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 `lateron-server` 的 Caddyfile 与新 API。直接使用静态服务器只能预览界面，状态页访问开关由 Caddy 负责。
+向官网静态目录（与相邻 `lateron-server` 的 `deploy/Caddyfile` 中站点 `root` 一致）发布 `dist/client/` 的内容，确保 `index.html`、`download/index.html`、`pricing/index.html` 以及各语言前缀目录（如 `zh/`、`en/`）同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 `lateron-server` 的 Caddyfile 与 API。
 
-## Linux 本地联调
+## 多语言（Paraglide JS）
 
-在相邻后端项目安装 Bun 依赖，在其 `apps/crdt_sync` 目录运行 `dart build cli`。需要 Bash、Python 3 和 Caddy，若 Caddy 不在 PATH 可用 `CADDY_BIN` 指定。确认 8790、18078、8098 三个本地端口空闲后，在官网目录运行 `bun run build && bun run preview:local`。打开 `http://127.0.0.1:8098/status`，临时诊断窗口持续一小时。Ctrl+C 停止本次启动的服务并释放临时库。页面底部复制的是线上目标地址，本地测试请使用页面内置控件。
+站点使用 `@inlang/paraglide-js` 实现带语言前缀的静态预渲染（当前支持 `/zh/...`、`/en/...`，访问无前缀路径如 `/` 或 `/download` 时会按用户偏好或浏览器语言自动跳转）。
 
-## 测试方法
+新增语言只需 4 步：
+1. 在 `project.inlang/settings.json` 的 `locales` 中加入语言代码，并在 `project.inlang/paraglide.config.ts` 的 `urlPatterns` 中添加对应前缀；
+2. 复制 `messages/en.json` 为 `messages/<locale>.json` 并完成翻译；
+3. 在 `src/lib/i18n.ts` 的 `LOCALE_META` 与 `vite.config.ts` 的 `LOCALES` 中登记该语言；
+4. 运行 `bun run test && bun run build` 校验翻译完整性并预渲染对应语言页面。
 
-超级管理员在后台「网络诊断」开启限时窗口。浏览器通过同源 `/api/v1/diagnostics/` 访问服务。页面底部的地址供第三方工具从公网访问 `api.whispera.ink`。两者的 DNS 和网络路径可能不同。
+## 预留插槽（截图 / 下载清单 / 定价接口）
 
-- 默认执行 100 次同步进程健康检查，可选 10、50 次或持续模式。每次请求读完后等待 1、5、10 或 30 秒。手动停止不会把取消的请求计为失败。429 会结束本轮。
-- 平均耗时和 P95 只统计有效响应。失败率按失败请求数除以已完成请求数计算。图表展示最近 100 个样本，导出 JSON 包含本轮所有 HTTP 样本和 SSE 汇总。更换选项或重新开始前可先导出报告。
-- 点击「建立测试连接」后可发送测试通知，显示从浏览器发起 POST 到收到对应 SSE 事件的往返时间。仅测试独立的 Bun 诊断流。正式 Dart 通知、数据库提交和两端内容一致性需另行验证。
-- 测试期间建议让页面保持前台。浏览器后台节流和休眠会影响计时。下载 512 KiB 连测 100 次约消耗 50 MiB，每个外部节点均会产生独立流量。
+在 `src/lib/slots.ts` 的 `SITE_SLOTS` 中集中管理后续可接入的资源与同源接口（默认留空时不发额外请求，页面保持静态内容完整展示）：
+
+- `SITE_SLOTS.productPreview`：填写真实浅色/暗黑截图路径（如 `/images/preview-light.png`、`/images/preview-dark.png`）后，首页自动将纯 CSS 界面示意替换为真实截图；
+- `SITE_SLOTS.endpoints.releases`：填写同源版本清单接口（如 `/api/v1/releases/latest`）后，`/download` 自动显示版本号、更新日志与各平台直链下载；
+- `SITE_SLOTS.endpoints.pricing`：填写同源定价接口（如 `/api/v1/pricing`）后，`/pricing` 自动以服务端价格、早鸟状态与购买链接覆盖静态兜底值。
 
 ## 官网账号接口
 
@@ -40,8 +45,6 @@ bun run build
 WEBSITE_API_PROXY=http://127.0.0.1:8787 bun run dev
 ```
 
-线上继续使用相邻后端项目的 Caddy 同源代理，无需在前端配置 API 密钥或跨域凭据。网页登录保存 Better Auth `set-auth-token` 响应头的签名 Bearer，而不是原生登录 JSON 中的原始 token；会话只保存在当前标签页的 `sessionStorage`，存储被禁用时仅保存在浏览器内存。密码和邮箱验证码不会持久化，退出或会话失效后清除本人查询缓存。
-
-当前后端没有在线支付或 AI 点数包充值接口，网页不提交模拟订单；定价页保留方案预览，实际会员和额度以账号接口为准。真实 SMTP、生产账号与线上部署需要单独验收。本地测试使用模拟响应，不发送真实邮件、不访问业务数据库。
+线上继续使用相邻后端项目的 Caddy 同源代理，无需在前端配置 API 密钥或跨域凭据。网页登录保存 Better Auth `set-auth-token` 响应头的签名 Bearer，而不是原生登录 JSON 中的原始 token；会话保存在浏览器 `localStorage`（跨标签页与刷新保持登录，顶栏自动展示当前登录邮箱并可进入 `/account`），存储被禁用时回退至内存。密码和邮箱验证码不会持久化，退出或会话失效后清除本人查询缓存。
 
 本地开发代理仅将来自当前 Vite 站点的 HTTP Origin 映射为 API 来源，外部来源保持原样以供后端拒绝。配套后端需包含本轮 `auth/options.ts` 的官网来源配置，并正常更新 API；只发布官网不会更新服务器的鉴权配置。若本机 `localhost` 的 IPv6 连接导致预渲染失败，可使用 `NODE_OPTIONS=--dns-result-order=ipv4first bun run build` 验证，不需要关闭来源校验。

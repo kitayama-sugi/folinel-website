@@ -1,4 +1,5 @@
 import { apiRequest } from "../../lib/api";
+import { getIntlLocale } from "../../lib/i18n";
 
 export interface MembershipProfile {
   userId: string;
@@ -103,7 +104,7 @@ export function formatAccountDate(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getIntlLocale(), {
     timeZone: "Asia/Shanghai",
     year: "numeric",
     month: "2-digit",
@@ -111,7 +112,7 @@ export function formatAccountDate(value: string | null | undefined) {
   }).format(date);
 }
 export function formatPoints(units: number, scale: number) {
-  return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(
-    units / scale,
-  );
+  return new Intl.NumberFormat(getIntlLocale(), {
+    maximumFractionDigits: 3,
+  }).format(units / scale);
 }

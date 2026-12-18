@@ -1,3 +1,5 @@
+dist/
+node_modules/
+.tanstack/
+src/paraglide/
 src/routeTree.gen.ts
-dist
-bun.lock

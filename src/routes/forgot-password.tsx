@@ -9,12 +9,13 @@ import {
 import { useResendCountdown, retrySeconds } from "../features/auth/hooks";
 import { setSessionToken } from "../features/auth/session";
 import { errorMessage } from "../lib/api";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
     meta: [
-      { title: "重置密码 · Lateron" },
-      { name: "description", content: "通过邮箱验证码重置 Lateron 登录密码。" },
+      { title: m.forgot_meta_title() },
+      { name: "description", content: m.forgot_meta_description() },
     ],
   }),
   component: ForgotPasswordPage,
@@ -48,12 +49,12 @@ function ForgotPasswordPage() {
         setNewPassword("");
         setCode("");
         setComplete(true);
-        setNotice("密码已重置，原有登录会话已退出。请使用新密码重新登录。");
+        setNotice(m.forgot_reset_success());
       } else {
         const delivery = await requestPasswordReset(email);
         countdown.start(delivery.resendAfter);
         setStep(2);
-        setNotice("重置验证码已发送，请检查收件箱与垃圾邮件。");
+        setNotice(m.forgot_code_sent());
       }
     } catch (error) {
       setError(errorMessage(error));
@@ -71,16 +72,16 @@ function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="重置登录密码"
+      title={m.forgot_title()}
       subtitle={
         step === 1
-          ? "输入注册邮箱，我们将向你发送六位重置验证码。"
-          : `输入 ${email.trim()} 收到的验证码，并设置新的登录密码。`
+          ? m.forgot_subtitle_step1()
+          : m.forgot_subtitle_step2({ email: email.trim() })
       }
       footer={
         <>
-          <span>想起密码了？</span>
-          <Link to="/login">返回登录</Link>
+          <span>{m.forgot_remembered()}</span>
+          <Link to="/login">{m.forgot_back_login()}</Link>
         </>
       }
     >
@@ -90,7 +91,7 @@ function ForgotPasswordPage() {
             {notice}
           </p>
           <Link to="/login" className="cta-primary auth-submit">
-            重新登录
+            {m.forgot_sign_in_again()}
           </Link>
         </div>
       ) : (
@@ -98,7 +99,7 @@ function ForgotPasswordPage() {
           <fieldset className="form-fields" disabled={busy}>
             {step === 1 ? (
               <label className="field">
-                <span>注册邮箱</span>
+                <span>{m.forgot_email_label()}</span>
                 <input
                   type="email"
                   required
@@ -112,7 +113,7 @@ function ForgotPasswordPage() {
             ) : (
               <>
                 <label className="field">
-                  <span>六位验证码</span>
+                  <span>{m.forgot_code_label()}</span>
                   <input
                     type="text"
                     required
@@ -120,20 +121,20 @@ function ForgotPasswordPage() {
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     maxLength={6}
-                    placeholder="输入 6 位数字验证码"
+                    placeholder={m.auth_code_placeholder()}
                     value={code}
                     onChange={(event) => setCode(event.target.value)}
                   />
                 </label>
                 <label className="field">
-                  <span>新密码</span>
+                  <span>{m.forgot_new_password_label()}</span>
                   <input
                     type="password"
                     required
                     minLength={8}
                     maxLength={128}
                     autoComplete="new-password"
-                    placeholder="8 至 128 个字符"
+                    placeholder={m.auth_password_length_placeholder()}
                     value={newPassword}
                     onChange={(event) => setNewPassword(event.target.value)}
                   />
@@ -150,7 +151,7 @@ function ForgotPasswordPage() {
                       setError("");
                     }}
                   >
-                    更改邮箱
+                    {m.forgot_change_email()}
                   </button>
                   <button
                     type="button"
@@ -159,8 +160,8 @@ function ForgotPasswordPage() {
                     onClick={() => void submit(false)}
                   >
                     {countdown.remaining
-                      ? `${countdown.remaining} 秒后重发`
-                      : "重新发送验证码"}
+                      ? m.auth_resend_in({ seconds: countdown.remaining })
+                      : m.auth_resend_code()}
                   </button>
                 </div>
               </>
@@ -182,12 +183,12 @@ function ForgotPasswordPage() {
             >
               <span>
                 {busy
-                  ? "正在处理…"
+                  ? m.auth_processing()
                   : step === 1
                     ? countdown.remaining
-                      ? `${countdown.remaining} 秒后重试`
-                      : "发送重置验证码"
-                    : "确认重置密码"}
+                      ? m.auth_retry_in({ seconds: countdown.remaining })
+                      : m.forgot_send_code()
+                    : m.forgot_confirm_submit()}
               </span>
             </button>
           </fieldset>

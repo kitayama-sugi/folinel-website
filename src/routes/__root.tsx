@@ -8,48 +8,63 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
+  getAlternateLinks,
+  getHtmlLang,
+  LOCALE_REDIRECT_SCRIPT,
+} from "../lib/i18n";
+import {
   getThemePreference,
   LIGHT_THEME_COLOR,
   THEME_INIT_SCRIPT,
 } from "../lib/theme";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
-    head: () => ({
-      meta: [
-        { charSet: "utf-8" },
-        {
-          name: "viewport",
-          content: "width=device-width, initial-scale=1, viewport-fit=cover",
-        },
-        { title: "Lateron — 社交媒体解析与网页收藏阅读空间" },
-        {
-          name: "description",
-          content:
-            "Lateron 是一款面向社交媒体解析与网页收藏的跨端阅读应用，帮你收下图文、文章与视频，在安静的空间里专注阅读、划线整理并多端同步。",
-        },
-        { name: "theme-color", content: LIGHT_THEME_COLOR },
-      ],
-      links: [
-        {
-          rel: "icon",
-          type: "image/svg+xml",
-          href: "/images/lateron-mark.svg",
-        },
-        { rel: "alternate icon", href: "/images/lateron-mark.png" },
-      ],
-      scripts: [{ children: THEME_INIT_SCRIPT }],
-    }),
+    head: ({ matches }) => {
+      const leafPathname = matches.at(-1)?.pathname ?? "/";
+      return {
+        meta: [
+          { charSet: "utf-8" },
+          {
+            name: "viewport",
+            content: "width=device-width, initial-scale=1, viewport-fit=cover",
+          },
+          { title: m.site_title_default() },
+          {
+            name: "description",
+            content: m.site_description_default(),
+          },
+          { name: "theme-color", content: LIGHT_THEME_COLOR },
+        ],
+        links: [
+          {
+            rel: "icon",
+            type: "image/svg+xml",
+            href: "/images/lateron-mark.svg",
+          },
+          { rel: "alternate icon", href: "/images/lateron-mark.png" },
+          ...getAlternateLinks(leafPathname),
+        ],
+        scripts: [
+          { children: LOCALE_REDIRECT_SCRIPT },
+          { children: THEME_INIT_SCRIPT },
+        ],
+      };
+    },
     component: Root,
   },
 );
+
 function Root() {
   const { queryClient } = Route.useRouteContext();
+  const lang = getHtmlLang();
   useEffect(() => {
     getThemePreference();
-  }, []);
+    document.documentElement.lang = lang;
+  }, [lang]);
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

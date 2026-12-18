@@ -1,10 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Crown,
   Gift,
-  Globe,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -13,9 +11,14 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "../components/BrandLogo";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { getAccountSession, signOut } from "../features/auth/api";
-import { setSessionToken, useSessionToken } from "../features/auth/session";
+import {
+  setSessionEmail,
+  setSessionToken,
+  useSessionToken,
+} from "../features/auth/session";
 import {
   currentMembership,
   formatAccountDate,
@@ -26,14 +29,15 @@ import {
 import { RedeemForm } from "../features/account/RedeemForm";
 import { SecuritySettings } from "../features/account/SecuritySettings";
 import { ApiError, errorMessage } from "../lib/api";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
     meta: [
-      { title: "账号中心 · Lateron" },
+      { title: m.account_meta_title() },
       {
         name: "description",
-        content: "管理 Lateron 账号安全、会员状态、兑换码核销与 AI 点数用量。",
+        content: m.account_meta_description(),
       },
     ],
   }),
@@ -41,12 +45,6 @@ export const Route = createFileRoute("/account")({
 });
 
 type AccountTab = "overview" | "membership" | "ai" | "security";
-const TABS: Array<{ key: AccountTab; label: string; icon: typeof Crown }> = [
-  { key: "overview", label: "账号概览", icon: LayoutDashboard },
-  { key: "membership", label: "会员与兑换", icon: Crown },
-  { key: "ai", label: "AI 点数", icon: Sparkles },
-  { key: "security", label: "账号安全", icon: ShieldCheck },
-];
 
 function AccountPage() {
   const [tab, setTab] = useState<AccountTab>("overview");
@@ -91,6 +89,11 @@ function AccountPage() {
     setReady(true);
   }, []);
   useEffect(() => {
+    if (token && session.data?.user.email) {
+      setSessionEmail(session.data.user.email);
+    }
+  }, [token, session.data?.user.email]);
+  useEffect(() => {
     if (ready && !token) {
       void queryClient.cancelQueries({ queryKey: ["account"] });
       queryClient.removeQueries({ queryKey: ["account"] });
@@ -98,10 +101,17 @@ function AccountPage() {
     }
   }, [ready, token, navigate, queryClient]);
 
+  const tabs: Array<{ key: AccountTab; label: string; icon: typeof Crown }> = [
+    { key: "overview", label: m.account_tab_overview(), icon: LayoutDashboard },
+    { key: "membership", label: m.account_tab_membership(), icon: Crown },
+    { key: "ai", label: m.account_tab_ai(), icon: Sparkles },
+    { key: "security", label: m.account_tab_security(), icon: ShieldCheck },
+  ];
+
   if (!token || session.isPending)
     return (
       <main className="account-loading" role="status">
-        正在验证登录状态…
+        {m.account_loading()}
       </main>
     );
   if (!session.data)
@@ -113,10 +123,10 @@ function AccountPage() {
           className="cta-secondary"
           onClick={() => void session.refetch()}
         >
-          重新加载
+          {m.account_reload()}
         </button>
         <p>
-          <Link to="/login">返回登录</Link>
+          <Link to="/login">{m.account_back_login()}</Link>
         </p>
       </main>
     );
@@ -149,19 +159,23 @@ function AccountPage() {
         <div className="nav-inner nav-inner-wide">
           <BrandLogo />
           <div className="account-topbar-right">
-            <ThemeToggle />
-            <Link to="/" className="nav-link legal-back">
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>返回官网</span>
-            </Link>
+            <div className="nav-utilities">
+              <LanguageSwitcher />
+              <ThemeToggle />
+            </div>
+            <div className="nav-divider" aria-hidden="true" />
             <button
               type="button"
-              className="text-action-btn"
+              className="text-action-btn account-logout-btn"
               disabled={logout.isPending}
               onClick={() => logout.mutate()}
             >
               <LogOut size={15} aria-hidden="true" />
-              {logout.isPending ? "正在退出…" : "退出登录"}
+              <span>
+                {logout.isPending
+                  ? m.account_logout_pending()
+                  : m.account_logout()}
+              </span>
             </button>
           </div>
         </div>
@@ -174,18 +188,21 @@ function AccountPage() {
             </p>
           )}
           <div className="account-layout">
-            <aside className="account-sidebar" aria-label="账号中心导航">
+            <aside
+              className="account-sidebar"
+              aria-label={m.account_sidebar_aria()}
+            >
               <div className="account-identity">
                 <div className="account-avatar" aria-hidden="true">
                   {user.email[0]?.toUpperCase()}
                 </div>
                 <div className="account-identity-meta">
                   <strong>{user.email}</strong>
-                  <span>{planLabel} 会员</span>
+                  <span>{m.account_plan_badge({ plan: planLabel })}</span>
                 </div>
               </div>
               <nav className="account-nav">
-                {TABS.map(({ key, label, icon: Icon }) => (
+                {tabs.map(({ key, label, icon: Icon }) => (
                   <button
                     key={key}
                     type="button"
@@ -200,7 +217,7 @@ function AccountPage() {
               </nav>
               <div className="account-sidebar-foot">
                 <Link to="/pricing" className="account-foot-link">
-                  查看会员方案
+                  {m.account_view_plans()}
                 </Link>
               </div>
             </aside>
@@ -208,38 +225,42 @@ function AccountPage() {
               {tab === "overview" && (
                 <div className="account-stack">
                   <header className="account-section-head">
-                    <h1>账号概览</h1>
-                    <p>会员状态与 AI 点数来自当前登录账号的实时接口。</p>
+                    <h1>{m.account_overview_title()}</h1>
+                    <p>{m.account_overview_desc()}</p>
                   </header>
                   <div className="metric-grid">
                     <div className="metric-card">
-                      <span>当前会员</span>
+                      <span>{m.account_metric_plan()}</span>
                       <strong>{planLabel}</strong>
                       <small>
                         {memberships.data
                           ? plan.expiresAt
-                            ? `有效期至 ${formatAccountDate(plan.expiresAt)}`
+                            ? m.account_plan_expires({
+                                date: formatAccountDate(plan.expiresAt),
+                              })
                             : plan.label === "Free"
-                              ? "当前没有有效付费会员"
-                              : "长期有效"
-                          : "正在读取会员状态"}
+                              ? m.account_plan_no_paid()
+                              : m.account_plan_lifetime()
+                          : m.account_plan_loading()}
                       </small>
                     </div>
                     <div className="metric-card">
-                      <span>当前可用 AI 点数</span>
+                      <span>{m.account_metric_ai()}</span>
                       <strong>{availablePoints}</strong>
                       <small>
                         {ai
                           ? ai.eligible
-                            ? "当前服务端计费周期"
-                            : "当前账号暂无官方 AI 点数资格"
-                          : "等待服务端返回点数"}
+                            ? m.account_ai_current_period()
+                            : m.account_ai_not_eligible()
+                          : m.account_ai_waiting()}
                       </small>
                     </div>
                     <div className="metric-card">
-                      <span>绑定邮箱</span>
+                      <span>{m.account_metric_email()}</span>
                       <strong>
-                        {user.emailVerified ? "已验证" : "未验证"}
+                        {user.emailVerified
+                          ? m.account_email_verified()
+                          : m.account_email_unverified()}
                       </strong>
                       <small>{user.email}</small>
                     </div>
@@ -256,20 +277,6 @@ function AccountPage() {
                       retry={() => void points.refetch()}
                     />
                   )}
-                  <div className="account-panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>网页阅读端</h2>
-                        <p>
-                          网页端阅读与内容统计正在规划中，当前可管理会员、点数与安全设置。
-                        </p>
-                      </div>
-                      <span className="panel-status">
-                        <Globe size={14} aria-hidden="true" />
-                        <span>规划中</span>
-                      </span>
-                    </div>
-                  </div>
                   <div className="account-quick-grid">
                     <button
                       type="button"
@@ -277,8 +284,8 @@ function AccountPage() {
                       onClick={() => setTab("membership")}
                     >
                       <Gift size={17} aria-hidden="true" />
-                      <strong>核销会员兑换码</strong>
-                      <span>输入兑换码开通或续期会员</span>
+                      <strong>{m.account_quick_redeem_title()}</strong>
+                      <span>{m.account_quick_redeem_desc()}</span>
                     </button>
                     <button
                       type="button"
@@ -286,8 +293,8 @@ function AccountPage() {
                       onClick={() => setTab("security")}
                     >
                       <KeyRound size={17} aria-hidden="true" />
-                      <strong>修改密码或邮箱</strong>
-                      <span>管理当前账号的登录安全</span>
+                      <strong>{m.account_quick_security_title()}</strong>
+                      <span>{m.account_quick_security_desc()}</span>
                     </button>
                   </div>
                 </div>
@@ -295,13 +302,13 @@ function AccountPage() {
               {tab === "membership" && (
                 <div className="account-stack">
                   <header className="account-section-head">
-                    <h1>会员与兑换码</h1>
-                    <p>查看当前账号的会员状态，或输入兑换码开通与续期。</p>
+                    <h1>{m.account_membership_title()}</h1>
+                    <p>{m.account_membership_desc()}</p>
                   </header>
                   <div className="account-panel">
-                    <h2>当前权益状态</h2>
+                    <h2>{m.account_entitlements_title()}</h2>
                     {memberships.isPending && (
-                      <p role="status">正在读取会员状态…</p>
+                      <p role="status">{m.account_entitlements_loading()}</p>
                     )}
                     {memberships.error && (
                       <QueryError
@@ -314,25 +321,31 @@ function AccountPage() {
                         <div key={item.plan} className="plan-row">
                           <div>
                             <strong>
-                              {item.plan === "pro_plus" ? "Pro+" : "Pro"} 会员
+                              {m.account_plan_row_title({
+                                plan: item.plan === "pro_plus" ? "Pro+" : "Pro",
+                              })}
                             </strong>
-                            <span>会员状态与有效期以服务端记录为准</span>
+                            <span>{m.account_plan_row_desc()}</span>
                           </div>
                           <span
                             className={`plan-state ${item.active ? "is-active" : ""}`}
                           >
-                            {item.active ? "生效中" : "未生效"}
+                            {item.active
+                              ? m.account_plan_active()
+                              : m.account_plan_inactive()}
                             {item.expiresAt
-                              ? ` · 至 ${formatAccountDate(item.expiresAt)}`
+                              ? m.account_plan_until({
+                                  date: formatAccountDate(item.expiresAt),
+                                })
                               : item.active
-                                ? " · 长期有效"
+                                ? m.account_plan_lifetime_suffix()
                                 : ""}
                           </span>
                         </div>
                       ))}
                     </div>
                     <p className="panel-footnote">
-                      当前可使用会员兑换码；在线支付与 AI 点数包充值尚未开放。
+                      {m.account_membership_footnote()}
                     </p>
                   </div>
                   <RedeemForm />
@@ -341,12 +354,12 @@ function AccountPage() {
               {tab === "ai" && (
                 <div className="account-stack">
                   <header className="account-section-head">
-                    <h1>AI 点数</h1>
-                    <p>
-                      展示服务端记录的当前计费周期、已消耗、预留和可用点数。
-                    </p>
+                    <h1>{m.account_ai_title()}</h1>
+                    <p>{m.account_ai_desc()}</p>
                   </header>
-                  {points.isPending && <p role="status">正在读取 AI 点数…</p>}
+                  {points.isPending && (
+                    <p role="status">{m.account_ai_loading()}</p>
+                  )}
                   {points.error && (
                     <QueryError
                       error={points.error}
@@ -355,17 +368,17 @@ function AccountPage() {
                   )}
                   {ai && (
                     <div className="account-panel">
-                      <h2>当前周期额度</h2>
+                      <h2>{m.account_ai_period_title()}</h2>
                       <p className="panel-desc">
                         {period
                           ? `${formatAccountDate(period.startsAt)} — ${formatAccountDate(period.endsAt)}`
-                          : "当前没有可用的官方 AI 计费周期"}
+                          : m.account_ai_no_period()}
                       </p>
                       {period && (
                         <>
                           <div className="metric-grid metric-grid-compact">
                             <div className="metric-card">
-                              <span>已发放</span>
+                              <span>{m.account_ai_granted()}</span>
                               <strong>
                                 {formatPoints(
                                   period.grantedUnits,
@@ -374,13 +387,13 @@ function AccountPage() {
                               </strong>
                             </div>
                             <div className="metric-card">
-                              <span>已消耗</span>
+                              <span>{m.account_ai_spent()}</span>
                               <strong>
                                 {formatPoints(period.spentUnits, ai.unitScale)}
                               </strong>
                             </div>
                             <div className="metric-card">
-                              <span>调用预留</span>
+                              <span>{m.account_ai_reserved()}</span>
                               <strong>
                                 {formatPoints(
                                   period.reservedUnits,
@@ -389,14 +402,14 @@ function AccountPage() {
                               </strong>
                             </div>
                             <div className="metric-card">
-                              <span>可用</span>
+                              <span>{m.account_ai_available()}</span>
                               <strong>{availablePoints}</strong>
                             </div>
                           </div>
                           <div
                             className="usage-bar"
                             role="progressbar"
-                            aria-label="已消耗及预留点数比例"
+                            aria-label={m.account_ai_progress_aria()}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={usedPercent}
@@ -410,9 +423,8 @@ function AccountPage() {
                       )}
                       <p className="panel-footnote">
                         {ai.eligible
-                          ? "额度与计费规则按服务端当前配置执行。"
-                          : "当前账号暂无官方 AI 点数资格。"}{" "}
-                        点数包购买接口尚未开放。
+                          ? m.account_ai_footnote_eligible()
+                          : m.account_ai_footnote_ineligible()}
                       </p>
                     </div>
                   )}
@@ -432,7 +444,7 @@ function QueryError({ error, retry }: { error: unknown; retry: () => void }) {
     <div className="form-notice">
       <p role="alert">{errorMessage(error)}</p>
       <button type="button" className="text-action-btn" onClick={retry}>
-        重新加载
+        {m.account_reload()}
       </button>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "../../lib/api";
+import * as m from "../../paraglide/messages.js";
 import { retrySeconds, useResendCountdown } from "../auth/hooks";
 import { redeemMembership } from "./api";
 
@@ -24,21 +25,15 @@ export function RedeemForm() {
         queryKey: ["account", "ai-points"],
       });
       setCode("");
-      setNotice(
-        result.replayed
-          ? "该兑换码已在当前账号核销，会员状态已刷新。"
-          : "兑换成功，会员状态已更新。",
-      );
+      setNotice(result.replayed ? m.redeem_replayed() : m.redeem_success());
     } catch (error) {
       countdown.start(retrySeconds(error));
     }
   }
   return (
     <div className="account-panel">
-      <h2>核销会员兑换码</h2>
-      <p className="panel-desc">
-        兑换码仅限当前登录账号核销，权益与有效期以服务端确认结果为准。
-      </p>
+      <h2>{m.redeem_title()}</h2>
+      <p className="panel-desc">{m.redeem_desc()}</p>
       <form
         className="inline-form"
         onSubmit={handleSubmit}
@@ -46,11 +41,11 @@ export function RedeemForm() {
       >
         <input
           type="text"
-          aria-label="会员兑换码"
+          aria-label={m.redeem_input_aria()}
           required
           maxLength={128}
           autoComplete="off"
-          placeholder="输入会员兑换码"
+          placeholder={m.redeem_input_placeholder()}
           value={code}
           disabled={redemption.isPending}
           onChange={(event) => setCode(event.target.value)}
@@ -61,10 +56,10 @@ export function RedeemForm() {
           disabled={redemption.isPending || countdown.remaining > 0}
         >
           {redemption.isPending
-            ? "正在核销…"
+            ? m.redeem_submitting()
             : countdown.remaining
-              ? `${countdown.remaining} 秒后重试`
-              : "核销兑换码"}
+              ? m.auth_retry_in({ seconds: countdown.remaining })
+              : m.redeem_submit()}
         </button>
       </form>
       {notice && (

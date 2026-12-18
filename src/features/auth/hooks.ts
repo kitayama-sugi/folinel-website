@@ -1,17 +1,55 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError } from "../../lib/api";
-import { setSessionToken } from "./session";
+import { getAccountSession } from "./api";
+import {
+  setSessionEmail,
+  setSessionToken,
+  useSessionEmail,
+  useSessionToken,
+} from "./session";
 
 export function useAuthCompletion() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  return async (token: string) => {
+  return async (token: string, email?: string) => {
     await queryClient.cancelQueries({ queryKey: ["account"] });
     queryClient.removeQueries({ queryKey: ["account"] });
-    setSessionToken(token);
+    setSessionToken(token, email);
     await navigate({ to: "/account", replace: true });
+  };
+}
+
+export function useNavAccount() {
+  const token = useSessionToken();
+  const cachedEmail = useSessionEmail();
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  const activeToken = hydrated ? token : null;
+  const session = useQuery({
+    queryKey: ["account", "session"],
+    queryFn: ({ signal }) => getAccountSession(signal),
+    enabled: Boolean(activeToken),
+    retry: false,
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    const email = session.data?.user.email;
+    if (activeToken && email) {
+      setSessionEmail(email);
+    }
+  }, [activeToken, session.data?.user.email]);
+
+  const email = activeToken ? (session.data?.user.email ?? cachedEmail) : null;
+  return {
+    signedIn: Boolean(activeToken),
+    email,
   };
 }
 

@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "隐私政策 · Lateron" },
+      { title: m.privacy_meta_title() },
       {
         name: "description",
-        content:
-          "Lateron 隐私政策，说明我们如何收集、使用、存储与保护您的账号与阅读数据。",
+        content: m.privacy_meta_description(),
       },
     ],
   }),
@@ -18,103 +18,94 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyPage() {
   return (
     <LegalPage
-      title="隐私政策"
-      updatedAt="2026 年 12 月 17 日"
-      summary="我们重视您的隐私与数据控制权。本政策说明 Lateron 收集哪些必要信息、本地解析如何工作，以及您对自身数据享有哪些权利。"
+      title={m.privacy_title()}
+      updatedAt={m.legal_updated_date()}
+      summary={m.privacy_summary()}
       active="privacy"
     >
       <section>
-        <h2>1. 数据控制者与适用范围</h2>
+        <h2>{m.privacy_s1_title()}</h2>
         <p>
-          本隐私政策适用于 <code>[待填写：运营主体全称]</code> 提供的 Lateron
-          官网、桌面端与移动端客户端及相关同步与账号服务。
+          {m.privacy_s1_p1_prefix()}
+          <code>{m.privacy_s1_p1_entity()}</code>
+          {m.privacy_s1_p1_suffix()}
         </p>
       </section>
 
       <section>
-        <h2>2. 我们收集哪些信息</h2>
+        <h2>{m.privacy_s2_title()}</h2>
         <ul>
           <li>
-            <strong>账号与验证信息：</strong>
-            您注册、登录、找回密码或更换邮箱时提供的电子邮箱地址、经单向哈希加密后的密码凭证、邮箱验证码校验记录及必要的登录会话状态。
+            <strong>{m.privacy_s2_li1_label()}</strong>
+            {m.privacy_s2_li1_body()}
           </li>
           <li>
-            <strong>同步内容与阅读数据：</strong>
-            在您登录并开启跨端同步后，您收藏的条目元数据、正文快照、文件夹、标签、阅读进度、划线与笔记会通过加密传输（HTTPS）同步至服务端，以便在您的其他设备上保持一致。
+            <strong>{m.privacy_s2_li2_label()}</strong>
+            {m.privacy_s2_li2_body()}
           </li>
           <li>
-            <strong>会员与订单信息：</strong>
-            您的会员类型、有效期、兑换码核销记录及通过支付渠道产生的订单状态与必要凭证（我们不直接存储您的完整银行卡号或支付密码）。
+            <strong>{m.privacy_s2_li3_label()}</strong>
+            {m.privacy_s2_li3_body()}
           </li>
           <li>
-            <strong>基础运维与安全日志：</strong>
-            用于防止滥用、排查故障和保障接口安全的请求状态码、限流记录及匿名汇总运行指标。日志不记录您的登录令牌明文、文章正文或
-            AI 对话内容。
+            <strong>{m.privacy_s2_li4_label()}</strong>
+            {m.privacy_s2_li4_body()}
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>3. 本地解析与凭据隔离说明</h2>
+        <h2>{m.privacy_s3_title()}</h2>
         <ul>
           <li>
-            Lateron 采用<strong>本地优先</strong>
-            架构：网页与社交媒体链接的提取在您的设备本地执行，您收藏的内容库亦保存在本机以支持离线访问。
+            {m.privacy_s3_li1_prefix()}
+            <strong>{m.privacy_s3_li1_strong()}</strong>
+            {m.privacy_s3_li1_suffix()}
           </li>
           <li>
-            如果您为提升特定平台的解析效果而在客户端中配置了站点的 Cookie
-            或访问凭据，该凭据仅保存在当前设备的系统安全存储中，仅在您本机访问对应目标站点时使用，
-            <strong>不会上传至 Lateron 服务器</strong>。
+            {m.privacy_s3_li2_prefix()}
+            <strong>{m.privacy_s3_li2_strong()}</strong>
+            {m.privacy_s3_li2_suffix()}
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>4. AI 辅助功能的数据处理</h2>
-        <p>
-          仅当您主动发起 AI
-          阅读助手请求时，客户端才会发送完成本次问答所必需的上下文与提问内容。
-        </p>
+        <h2>{m.privacy_s4_title()}</h2>
+        <p>{m.privacy_s4_p1()}</p>
         <ul>
-          <li>
-            若使用您自行配置的第三方模型接口，请求将按您的配置直接发送至对应服务商，其数据处理遵循该服务商的隐私政策；
-          </li>
-          <li>
-            若使用 Lateron 官方提供的 AI
-            服务，相关请求仅用于实时生成回复与必要的额度计量，我们不会使用您的私人收藏或笔记去训练通用模型。
-          </li>
+          <li>{m.privacy_s4_li1()}</li>
+          <li>{m.privacy_s4_li2()}</li>
         </ul>
       </section>
 
       <section>
-        <h2>5. 信息共享与第三方服务</h2>
-        <p>
-          我们不会出售您的个人信息，仅在以下必要情形下委托合规的第三方基础设施处理数据：
-        </p>
+        <h2>{m.privacy_s5_title()}</h2>
+        <p>{m.privacy_s5_p1()}</p>
         <ul>
-          <li>邮件投递服务（用于发送注册、找回密码或更换邮箱的验证码）；</li>
-          <li>云主机与网络基础设施（用于承载账号与跨端同步服务）；</li>
-          <li>支付结算机构或应用商店（在您购买会员时处理付款与退款）；</li>
-          <li>根据法律法规或有权机关的合法程序要求提供的情形。</li>
+          <li>{m.privacy_s5_li1()}</li>
+          <li>{m.privacy_s5_li2()}</li>
+          <li>{m.privacy_s5_li3()}</li>
+          <li>{m.privacy_s5_li4()}</li>
         </ul>
       </section>
 
       <section>
-        <h2>6. 数据存储、安全与留存期限</h2>
+        <h2>{m.privacy_s6_title()}</h2>
         <p>
-          服务器部署与数据存储位于 <code>[待填写：服务器所在地区]</code>
-          。我们采用传输层加密（TLS/HTTPS）、访问权限隔离、速率限制与最小化日志策略保护您的数据安全。
+          {m.privacy_s6_p1_prefix()}
+          <code>{m.privacy_s6_p1_region()}</code>
+          {m.privacy_s6_p1_suffix()}
         </p>
-        <p>
-          我们仅在为您提供服务所必需的期间内保留您的账号及同步数据。当您主动删除内容或申请注销账号后，我们将在合理期限内从生产系统中删除或匿名化处理对应数据（法律法规另有留存要求的订单或审计记录除外）。
-        </p>
+        <p>{m.privacy_s6_p2()}</p>
       </section>
 
       <section>
-        <h2>7. 您的权利与联系方式</h2>
+        <h2>{m.privacy_s7_title()}</h2>
         <p>
-          您有权随时访问、更正或导出您保存的数据，也有权撤回授权或申请注销账号。如需行使上述权利或咨询隐私相关问题，请发送邮件至：
-          <code>[待填写：隐私与支持邮箱，如 privacy@example.com]</code>。
+          {m.privacy_s7_p1_prefix()}
+          <code>{m.privacy_s7_p1_email()}</code>
+          {m.privacy_s7_p1_suffix()}
         </p>
       </section>
     </LegalPage>

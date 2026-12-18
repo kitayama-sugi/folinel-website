@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { rewriteInputUrl, rewriteOutputUrl } from "./lib/i18n";
 import { routeTree } from "./routeTree.gen";
 import "./styles.css";
 
@@ -11,6 +12,10 @@ export function getRouter() {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    rewrite: {
+      input: ({ url }) => rewriteInputUrl(url),
+      output: ({ url }) => rewriteOutputUrl(url),
+    },
   });
 }
 

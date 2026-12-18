@@ -1,4 +1,5 @@
 import { getSessionToken, setSessionToken } from "../features/auth/session";
+import * as m from "../paraglide/messages.js";
 
 export class ApiError extends Error {
   constructor(
@@ -23,11 +24,10 @@ export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ) {
-  if (!path.startsWith("/api/"))
-    throw new Error("API 请求必须使用同源 /api/ 路径。");
+  if (!path.startsWith("/api/")) throw new Error(m.api_error_same_origin());
   const token = options.authenticated ? getSessionToken() : null;
   if (options.authenticated && !token) {
-    throw new ApiError("请先登录账号。", 401, "UNAUTHORIZED");
+    throw new ApiError(m.api_error_unauthorized(), 401, "UNAUTHORIZED");
   }
   let response: Response;
   try {
@@ -51,11 +51,7 @@ export async function apiRequest<T>(
     });
   } catch {
     if (options.signal?.aborted) throw options.signal.reason;
-    throw new ApiError(
-      "暂时无法连接服务，请检查网络后重试。",
-      0,
-      "NETWORK_ERROR",
-    );
+    throw new ApiError(m.api_error_network(), 0, "NETWORK_ERROR");
   }
   if (response.status === 401 && token && getSessionToken() === token) {
     setSessionToken(null);
@@ -65,7 +61,7 @@ export async function apiRequest<T>(
     body = await response.json();
   } catch {
     throw new ApiError(
-      "服务响应异常，请检查 API 代理或稍后重试。",
+      m.api_error_invalid_response(),
       response.status,
       "INVALID_RESPONSE",
     );
@@ -81,7 +77,7 @@ export async function apiRequest<T>(
     throw new ApiError(
       typeof error.message === "string"
         ? error.message
-        : "请求未完成，请稍后重试。",
+        : m.api_error_request_failed(),
       response.status,
       typeof error.code === "string" ? error.code : "REQUEST_FAILED",
       Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 0,
@@ -91,8 +87,11 @@ export async function apiRequest<T>(
 }
 
 export function errorMessage(error: unknown) {
-  if (!(error instanceof ApiError)) return "操作未完成，请稍后重试。";
+  if (!(error instanceof ApiError)) return m.api_error_generic();
   return error.retryAfter
-    ? `${error.message} 请在 ${error.retryAfter} 秒后重试。`
+    ? m.api_error_retry_after({
+        message: error.message,
+        seconds: error.retryAfter,
+      })
     : error.message;
 }

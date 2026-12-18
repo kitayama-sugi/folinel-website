@@ -3,3 +3,7 @@ dist/
 .tanstack/
 .env*
 *.tsbuildinfo
+project.inlang/cache/
+project.inlang/.lix/
+project.inlang/.meta.json
+

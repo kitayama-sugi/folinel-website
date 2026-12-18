@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { ThemeToggle } from "../../components/ThemeToggle";
+import * as m from "../../paraglide/messages.js";
 
 interface AuthShellProps {
   title: string;
@@ -23,12 +24,9 @@ export function AuthShell({
         <div className="nav-inner">
           <BrandLogo />
 
-          <div className="nav-actions">
+          <div className="nav-utilities">
+            <LanguageSwitcher />
             <ThemeToggle />
-            <Link to="/" className="nav-link legal-back">
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>返回首页</span>
-            </Link>
           </div>
         </div>
       </header>
@@ -53,8 +51,11 @@ export function AuthShell({
         </section>
 
         <p className="auth-legal">
-          继续即表示你同意 <Link to="/terms">服务条款</Link> 与{" "}
-          <Link to="/privacy">隐私政策</Link>
+          {m.auth_legal_prefix()}
+          <Link to="/terms">{m.footer_terms()}</Link>
+          {m.auth_legal_and()}
+          <Link to="/privacy">{m.footer_privacy()}</Link>
+          {m.auth_legal_suffix()}
         </p>
       </main>
     </div>

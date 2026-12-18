@@ -1,0 +1,232 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  buildLocalizedDestination,
+  getAlternateLinks,
+  getHtmlLang,
+  hasLocalePrefix,
+  LOCALE_REDIRECT_SCRIPT,
+  resolvePreferredLocale,
+  rewriteInputUrl,
+  rewriteOutputUrl,
+} from "../src/lib/i18n";
+import { localStorageKey } from "../src/paraglide/runtime.js";
+import * as m from "../src/paraglide/messages.js";
+
+const root = new URL("../", import.meta.url);
+
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const originalNavigator = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "navigator",
+);
+
+afterEach(() => {
+  if (originalWindow) {
+    Object.defineProperty(globalThis, "window", originalWindow);
+  } else {
+    Reflect.deleteProperty(globalThis, "window");
+  }
+  if (originalNavigator) {
+    Object.defineProperty(globalThis, "navigator", originalNavigator);
+  } else {
+    Reflect.deleteProperty(globalThis, "navigator");
+  }
+});
+
+function runRedirectScript({
+  pathname,
+  search = "",
+  hash = "",
+  stored = null,
+  languages = ["zh-CN"],
+}: {
+  pathname: string;
+  search?: string;
+  hash?: string;
+  stored?: string | null;
+  languages?: string[];
+}) {
+  let redirectedTo: string | null = null;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      location: {
+        pathname,
+        search,
+        hash,
+        replace(next: string) {
+          redirectedTo = next;
+        },
+      },
+      localStorage: {
+        getItem(key: string) {
+          return key === localStorageKey ? stored : null;
+        },
+      },
+    },
+  });
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      languages,
+      language: languages[0],
+    },
+  });
+
+  new Function(LOCALE_REDIRECT_SCRIPT)();
+  return redirectedTo;
+}
+
+describe("Paraglide i18n routing and catalogs", () => {
+  test("every message key exists and is non-empty in all configured locales", async () => {
+    const settings = (await Bun.file(
+      new URL("project.inlang/settings.json", root),
+    ).json()) as { baseLocale: string; locales: string[] };
+
+    const catalogs = new Map<string, Record<string, string>>();
+    for (const locale of settings.locales) {
+      const json = (await Bun.file(
+        new URL(`messages/${locale}.json`, root),
+      ).json()) as Record<string, string>;
+      catalogs.set(locale, json);
+    }
+
+    const base = catalogs.get(settings.baseLocale)!;
+    const baseKeys = Object.keys(base)
+      .filter((key) => key !== "$schema")
+      .sort();
+    expect(baseKeys.length).toBeGreaterThan(200);
+
+    for (const [locale, catalog] of catalogs) {
+      const keys = Object.keys(catalog)
+        .filter((key) => key !== "$schema")
+        .sort();
+      expect(keys).toEqual(baseKeys);
+      for (const key of baseKeys) {
+        expect(typeof catalog[key]).toBe("string");
+        if (key !== "auth_legal_suffix") {
+          expect(
+            catalog[key].trim().length,
+            `${locale}.${key}`,
+          ).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  test("English catalog contains no leftover Chinese characters", async () => {
+    const en = (await Bun.file(
+      new URL("messages/en.json", root),
+    ).json()) as Record<string, string>;
+    for (const [key, value] of Object.entries(en)) {
+      if (key === "$schema") continue;
+      expect(value, `en.${key}`).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+
+  test("router URL rewrites preserve prefixed /zh and /en paths cleanly", () => {
+    expect(rewriteInputUrl(new URL("https://lateron.app/zh")).pathname).toBe(
+      "/",
+    );
+    expect(
+      rewriteInputUrl(new URL("https://lateron.app/en/pricing")).pathname,
+    ).toBe("/pricing");
+    expect(
+      rewriteInputUrl(new URL("https://lateron.app/zh/download?os=mac#desktop"))
+        .pathname,
+    ).toBe("/download");
+
+    expect(
+      rewriteOutputUrl(new URL("https://lateron.app/"), "zh").pathname,
+    ).toBe("/zh");
+    expect(
+      rewriteOutputUrl(new URL("https://lateron.app/"), "en").pathname,
+    ).toBe("/en");
+    expect(
+      rewriteOutputUrl(new URL("https://lateron.app/pricing"), "zh").pathname,
+    ).toBe("/zh/pricing");
+    expect(
+      rewriteOutputUrl(new URL("https://lateron.app/pricing"), "en").pathname,
+    ).toBe("/en/pricing");
+
+    expect(
+      buildLocalizedDestination("/zh/pricing?plan=pro#ai-packs", "en"),
+    ).toBe("/en/pricing?plan=pro#ai-packs");
+    expect(buildLocalizedDestination("/en", "zh")).toBe("/zh");
+  });
+
+  test("alternate links and html lang resolve for both root and nested routes", () => {
+    expect(getHtmlLang("zh")).toBe("zh-CN");
+    expect(getHtmlLang("en")).toBe("en");
+    expect(hasLocalePrefix("/zh/pricing")).toBe(true);
+    expect(hasLocalePrefix("/en")).toBe(true);
+    expect(hasLocalePrefix("/pricing")).toBe(false);
+
+    expect(getAlternateLinks("/pricing")).toEqual([
+      { rel: "alternate", hrefLang: "zh-CN", href: "/zh/pricing" },
+      { rel: "alternate", hrefLang: "en", href: "/en/pricing" },
+      { rel: "alternate", hrefLang: "x-default", href: "/zh/pricing" },
+    ]);
+    expect(getAlternateLinks("/en/terms")).toEqual([
+      { rel: "alternate", hrefLang: "zh-CN", href: "/zh/terms" },
+      { rel: "alternate", hrefLang: "en", href: "/en/terms" },
+      { rel: "alternate", hrefLang: "x-default", href: "/zh/terms" },
+    ]);
+  });
+
+  test("preferred locale detection prioritizes saved choice, then browser language, then baseLocale", () => {
+    expect(resolvePreferredLocale("en", ["zh-CN"])).toBe("en");
+    expect(resolvePreferredLocale(null, ["en-US", "zh-CN"])).toBe("en");
+    expect(resolvePreferredLocale(null, ["fr-FR", "zh-TW"])).toBe("zh");
+    expect(resolvePreferredLocale(null, ["fr-FR"])).toBe("zh");
+  });
+
+  test("bootstrap redirect script redirects unprefixed paths and preserves already-prefixed paths", () => {
+    expect(
+      runRedirectScript({
+        pathname: "/",
+        languages: ["en-US"],
+      }),
+    ).toBe("/en");
+
+    expect(
+      runRedirectScript({
+        pathname: "/pricing",
+        search: "?ref=nav",
+        hash: "#ai-packs",
+        stored: "en",
+        languages: ["zh-CN"],
+      }),
+    ).toBe("/en/pricing?ref=nav#ai-packs");
+
+    expect(
+      runRedirectScript({
+        pathname: "/download",
+        languages: ["zh-CN"],
+      }),
+    ).toBe("/zh/download");
+
+    expect(
+      runRedirectScript({
+        pathname: "/en/pricing",
+        stored: "zh",
+        languages: ["zh-CN"],
+      }),
+    ).toBeNull();
+  });
+
+  test("compiled Paraglide message functions return localized Chinese and English strings", () => {
+    expect(m.home_hero_title_line1({}, { locale: "zh" })).toBe(
+      "把散落各处的内容",
+    );
+    expect(m.home_hero_title_line1({}, { locale: "en" })).toBe(
+      "Gather scattered finds",
+    );
+    expect(m.auth_retry_in({ seconds: 42 }, { locale: "zh" })).toBe(
+      "42 秒后重试",
+    );
+    expect(m.auth_retry_in({ seconds: 42 }, { locale: "en" })).toBe(
+      "Retry in 42s",
+    );
+  });
+});

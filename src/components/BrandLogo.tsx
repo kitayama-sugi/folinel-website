@@ -1,19 +1,16 @@
 import { Link } from "@tanstack/react-router";
+import * as m from "../paraglide/messages.js";
 
 interface BrandLogoProps {
-  size?: "nav" | "footer" | "status";
+  size?: "nav" | "footer";
 }
 
 export function BrandLogo({ size = "nav" }: BrandLogoProps) {
   const className =
-    size === "status"
-      ? "status-brand"
-      : size === "footer"
-        ? "brand-mark brand-mark-sm"
-        : "brand-mark";
+    size === "footer" ? "brand-mark brand-mark-sm" : "brand-mark";
 
   return (
-    <Link to="/" className={className} aria-label="Lateron 首页">
+    <Link to="/" className={className} aria-label={m.brand_home_aria()}>
       <img
         src="/images/lateron-logo.png"
         alt="Lateron"

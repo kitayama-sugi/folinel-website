@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { ThemeToggle } from "../../components/ThemeToggle";
+import * as m from "../../paraglide/messages.js";
 
 interface LegalPageProps {
   title: string;
@@ -12,12 +13,6 @@ interface LegalPageProps {
   children: ReactNode;
 }
 
-const LEGAL_LINKS = [
-  { key: "terms", to: "/terms", label: "服务条款" },
-  { key: "privacy", to: "/privacy", label: "隐私政策" },
-  { key: "refund", to: "/refund", label: "退款政策" },
-] as const;
-
 export function LegalPage({
   title,
   updatedAt,
@@ -25,18 +20,21 @@ export function LegalPage({
   active,
   children,
 }: LegalPageProps) {
+  const legalLinks = [
+    { key: "terms", to: "/terms", label: m.footer_terms() },
+    { key: "privacy", to: "/privacy", label: m.footer_privacy() },
+    { key: "refund", to: "/refund", label: m.footer_refund() },
+  ] as const;
+
   return (
     <div className="legal-shell">
       <header className="nav-bar">
         <div className="nav-inner">
           <BrandLogo />
 
-          <div className="nav-actions">
+          <div className="nav-utilities">
+            <LanguageSwitcher />
             <ThemeToggle />
-            <Link to="/" className="nav-link legal-back">
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>返回首页</span>
-            </Link>
           </div>
         </div>
       </header>
@@ -44,8 +42,8 @@ export function LegalPage({
       <main className="legal-main">
         <article className="legal-article">
           <header className="legal-header">
-            <nav className="legal-tabs" aria-label="法律与政策文档">
-              {LEGAL_LINKS.map((item) => (
+            <nav className="legal-tabs" aria-label={m.legal_tabs_aria()}>
+              {legalLinks.map((item) => (
                 <Link
                   key={item.key}
                   to={item.to}
@@ -58,15 +56,13 @@ export function LegalPage({
 
             <h1>{title}</h1>
             <p className="legal-summary">{summary}</p>
-            <p className="legal-meta">
-              版本状态：初稿待核对 · 更新日期：{updatedAt}
-            </p>
+            <p className="legal-meta">{m.legal_meta_line({ updatedAt })}</p>
           </header>
 
           <div className="legal-notice" role="note">
-            本文档为上线前参考初稿，涉及运营主体名称、注册地/适用法律及官方联系邮箱的
-            <code>[待填写]</code>{" "}
-            条目，请在正式开放注册、付费或应用商店送审前替换为实际信息并结合当地法律要求审阅。
+            {m.legal_draft_notice_prefix()}
+            <code>{m.legal_draft_notice_placeholder()}</code>
+            {m.legal_draft_notice_suffix()}
           </div>
 
           <div className="legal-body">{children}</div>
@@ -81,11 +77,11 @@ export function LegalPage({
           </div>
 
           <div className="footer-links">
-            <Link to="/terms">服务条款</Link>
-            <Link to="/privacy">隐私政策</Link>
-            <Link to="/refund">退款政策</Link>
+            <Link to="/terms">{m.footer_terms()}</Link>
+            <Link to="/privacy">{m.footer_privacy()}</Link>
+            <Link to="/refund">{m.footer_refund()}</Link>
             <button type="button" className="footer-contact-btn">
-              联系我们
+              {m.footer_contact()}
             </button>
           </div>
         </div>

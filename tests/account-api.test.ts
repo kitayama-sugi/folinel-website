@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ApiError, apiRequest, errorMessage } from "../src/lib/api";
 import {
+  getSessionEmail,
   getSessionToken,
+  setSessionEmail,
   setSessionToken,
   subscribeSession,
 } from "../src/features/auth/session";
@@ -36,18 +38,21 @@ let response: Response;
 beforeEach(() => {
   calls.length = 0;
   storage = new Map();
+  const createMockStorage = (backing: Map<string, string>) => ({
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      backing.set(key, value);
+    },
+    removeItem: (key: string) => {
+      backing.delete(key);
+    },
+  });
+  const legacySessionStorage = new Map<string, string>();
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
-      sessionStorage: {
-        getItem: (key: string) => storage.get(key) ?? null,
-        setItem: (key: string, value: string) => {
-          storage.set(key, value);
-        },
-        removeItem: (key: string) => {
-          storage.delete(key);
-        },
-      },
+      localStorage: createMockStorage(storage),
+      sessionStorage: createMockStorage(legacySessionStorage),
     },
   });
   setSessionToken(null);
@@ -329,30 +334,51 @@ describe("account management contracts", () => {
 });
 
 describe("browser session isolation", () => {
+  test("persists session token and email in localStorage and clears both on sign-out", () => {
+    setSessionToken("signed-token", "reader@example.com");
+    expect(getSessionToken()).toBe("signed-token");
+    expect(getSessionEmail()).toBe("reader@example.com");
+    expect(storage.get("lateron.website.session.v1")).toBe("signed-token");
+    expect(storage.get("lateron.website.session-email.v1")).toBe(
+      "reader@example.com",
+    );
+
+    setSessionEmail("updated@example.com");
+    expect(getSessionEmail()).toBe("updated@example.com");
+
+    setSessionToken(null);
+    expect(getSessionToken()).toBeNull();
+    expect(getSessionEmail()).toBeNull();
+    expect(storage.size).toBe(0);
+  });
   test("storage failures fall back to memory and logout clears it", () => {
-    window.sessionStorage.setItem = () => {
+    window.localStorage.setItem = () => {
       throw new Error("blocked");
     };
-    window.sessionStorage.removeItem = () => {
+    window.localStorage.removeItem = () => {
       throw new Error("blocked");
     };
     let notifications = 0;
     const unsubscribe = subscribeSession(() => {
       notifications++;
     });
-    setSessionToken("signed-token");
+    setSessionToken("signed-token", "reader@example.com");
     expect(getSessionToken()).toBe("signed-token");
+    expect(getSessionEmail()).toBe("reader@example.com");
     expect(storage.size).toBe(0);
     setSessionToken(null);
     expect(getSessionToken()).toBeNull();
+    expect(getSessionEmail()).toBeNull();
     expect(notifications).toBe(2);
     unsubscribe();
   });
   test("server rendering never reads or writes a browser session", () => {
-    setSessionToken("signed-token");
+    setSessionToken("signed-token", "reader@example.com");
     Reflect.deleteProperty(globalThis, "window");
     expect(getSessionToken()).toBeNull();
-    setSessionToken("server-token");
+    expect(getSessionEmail()).toBeNull();
+    setSessionToken("server-token", "server@example.com");
     expect(getSessionToken()).toBeNull();
+    expect(getSessionEmail()).toBeNull();
   });
 });

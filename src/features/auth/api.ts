@@ -1,4 +1,5 @@
 import { ApiError, apiRequest } from "../../lib/api";
+import * as m from "../../paraglide/messages.js";
 import { getSessionToken, setSessionToken } from "./session";
 
 export interface CodeDelivery {
@@ -30,7 +31,7 @@ export async function signIn(email: string, password: string) {
   // The native body contains a raw token; only the Bearer plugin's signed header is usable.
   if (!response.authToken)
     throw new ApiError(
-      "登录响应缺少会话凭据，请检查代理响应头。",
+      m.auth_error_login_token_missing(),
       502,
       "AUTH_TOKEN_MISSING",
     );
@@ -67,7 +68,7 @@ export async function verifyRegistration(
   const token = response.authToken ?? response.body.data?.token;
   if (!token)
     throw new ApiError(
-      "注册响应缺少会话凭据，请重新登录。",
+      m.auth_error_register_token_missing(),
       502,
       "AUTH_TOKEN_MISSING",
     );
@@ -102,14 +103,10 @@ export async function getAccountSession(signal?: AbortSignal) {
   );
   if (body === null) {
     if (getSessionToken() === token) setSessionToken(null);
-    throw new ApiError("登录已失效，请重新登录。", 401, "UNAUTHORIZED");
+    throw new ApiError(m.auth_error_session_expired(), 401, "UNAUTHORIZED");
   }
   if (!body?.user?.id || !body.user.email || !body.session?.id)
-    throw new ApiError(
-      "登录状态响应异常，请稍后重试。",
-      502,
-      "INVALID_RESPONSE",
-    );
+    throw new ApiError(m.auth_error_session_invalid(), 502, "INVALID_RESPONSE");
   return body;
 }
 export async function signOut() {

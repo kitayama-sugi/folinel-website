@@ -6,12 +6,13 @@ import {
   useThemePreference,
   type ThemePreference,
 } from "../lib/theme";
+import * as m from "../paraglide/messages.js";
 
-const LABELS: Record<ThemePreference, string> = {
-  system: "跟随系统",
-  light: "浅色模式",
-  dark: "暗黑模式",
-};
+function themeLabel(mode: ThemePreference): string {
+  if (mode === "light") return m.theme_mode_light();
+  if (mode === "dark") return m.theme_mode_dark();
+  return m.theme_mode_system();
+}
 
 export function ThemeToggle() {
   const preference = useThemePreference();
@@ -23,14 +24,19 @@ export function ThemeToggle() {
 
   const current: ThemePreference = hydrated ? preference : "system";
   const next = nextThemePreference(current);
-  const label = `当前外观：${LABELS[current]}，点击切换为${LABELS[next]}`;
+  const currentLabel = themeLabel(current);
+  const nextLabel = themeLabel(next);
+  const label = m.theme_toggle_aria({
+    current: currentLabel,
+    next: nextLabel,
+  });
 
   return (
     <button
       type="button"
       className="theme-toggle"
       aria-label={label}
-      title={`${LABELS[current]}（点击切换为${LABELS[next]}）`}
+      title={m.theme_toggle_title({ current: currentLabel, next: nextLabel })}
       data-theme-mode={current}
       onClick={() => cycleThemePreference()}
     >

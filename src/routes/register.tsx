@@ -13,12 +13,13 @@ import {
   retrySeconds,
 } from "../features/auth/hooks";
 import { errorMessage } from "../lib/api";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
     meta: [
-      { title: "注册账号 · Lateron" },
-      { name: "description", content: "通过邮箱验证码创建 Lateron 账号。" },
+      { title: m.register_meta_title() },
+      { name: "description", content: m.register_meta_description() },
     ],
   }),
   component: RegisterPage,
@@ -46,10 +47,11 @@ function RegisterPage() {
     setNotice("");
     try {
       if (action === "verify") {
+        const normalizedEmail = email.trim().toLowerCase();
         const token = await verifyRegistration(email, code, password);
         setPassword("");
         setCode("");
-        await completeAuth(token);
+        await completeAuth(token, normalizedEmail);
       } else {
         const delivery =
           action === "resend"
@@ -57,9 +59,7 @@ function RegisterPage() {
             : await requestRegistration(email, password);
         countdown.start(delivery.resendAfter);
         setStep(2);
-        setNotice(
-          "验证码已发送，请检查收件箱与垃圾邮件。验证成功后将自动登录。",
-        );
+        setNotice(m.register_code_sent());
       }
     } catch (error) {
       setError(errorMessage(error));
@@ -77,16 +77,16 @@ function RegisterPage() {
 
   return (
     <AuthShell
-      title={step === 1 ? "创建 Lateron 账号" : "验证你的邮箱"}
+      title={step === 1 ? m.register_title_step1() : m.register_title_step2()}
       subtitle={
         step === 1
-          ? "第 1 步，共 2 步 · 填写邮箱与密码"
-          : `第 2 步，共 2 步 · 输入 ${email.trim()} 收到的六位验证码`
+          ? m.register_subtitle_step1()
+          : m.register_subtitle_step2({ email: email.trim() })
       }
       footer={
         <>
-          <span>已有账号？</span>
-          <Link to="/login">直接登录</Link>
+          <span>{m.register_have_account()}</span>
+          <Link to="/login">{m.register_go_login()}</Link>
         </>
       }
     >
@@ -99,7 +99,7 @@ function RegisterPage() {
           {step === 1 ? (
             <>
               <label className="field">
-                <span>邮箱</span>
+                <span>{m.auth_email_label()}</span>
                 <input
                   type="email"
                   required
@@ -111,7 +111,9 @@ function RegisterPage() {
                 />
               </label>
               <div className="field">
-                <label htmlFor="register-password">登录密码</label>
+                <label htmlFor="register-password">
+                  {m.register_password_label()}
+                </label>
                 <div className="input-with-action">
                   <input
                     id="register-password"
@@ -120,14 +122,18 @@ function RegisterPage() {
                     minLength={8}
                     maxLength={128}
                     autoComplete="new-password"
-                    placeholder="8 至 128 个字符"
+                    placeholder={m.auth_password_length_placeholder()}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                   />
                   <button
                     type="button"
                     className="input-eye-btn"
-                    aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                    aria-label={
+                      showPassword
+                        ? m.auth_hide_password()
+                        : m.auth_show_password()
+                    }
                     aria-pressed={showPassword}
                     onClick={() => setShowPassword((previous) => !previous)}
                   >
@@ -135,14 +141,14 @@ function RegisterPage() {
                   </button>
                 </div>
                 <small className="field-hint">
-                  密码只在当前页面内暂存，验证码验证成功后才完成注册。
+                  {m.register_password_hint()}
                 </small>
               </div>
             </>
           ) : (
             <>
               <label className="field">
-                <span>六位邮箱验证码</span>
+                <span>{m.register_code_label()}</span>
                 <input
                   type="text"
                   required
@@ -150,7 +156,7 @@ function RegisterPage() {
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
-                  placeholder="输入 6 位数字验证码"
+                  placeholder={m.auth_code_placeholder()}
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
                 />
@@ -166,7 +172,7 @@ function RegisterPage() {
                     setError("");
                   }}
                 >
-                  更改邮箱或密码
+                  {m.register_edit_credentials()}
                 </button>
                 <button
                   type="button"
@@ -175,8 +181,8 @@ function RegisterPage() {
                   onClick={() => void submit("resend")}
                 >
                   {countdown.remaining
-                    ? `${countdown.remaining} 秒后重发`
-                    : "重新发送验证码"}
+                    ? m.auth_resend_in({ seconds: countdown.remaining })
+                    : m.auth_resend_code()}
                 </button>
               </div>
             </>
@@ -198,12 +204,12 @@ function RegisterPage() {
           >
             <span>
               {busy
-                ? "正在处理…"
+                ? m.auth_processing()
                 : step === 1
                   ? countdown.remaining
-                    ? `${countdown.remaining} 秒后重试`
-                    : "发送邮箱验证码"
-                  : "验证并创建账号"}
+                    ? m.auth_retry_in({ seconds: countdown.remaining })
+                    : m.register_send_code()
+                  : m.register_verify_submit()}
             </span>
           </button>
         </fieldset>

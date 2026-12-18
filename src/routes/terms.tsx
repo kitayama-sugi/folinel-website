@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "服务条款 · Lateron" },
+      { title: m.terms_meta_title() },
       {
         name: "description",
-        content:
-          "Lateron 服务条款，说明账号使用、内容解析、会员服务与双方权责。",
+        content: m.terms_meta_description(),
       },
     ],
   }),
@@ -18,125 +18,89 @@ export const Route = createFileRoute("/terms")({
 function TermsPage() {
   return (
     <LegalPage
-      title="服务条款"
-      updatedAt="2026 年 12 月 17 日"
-      summary="欢迎使用 Lateron。在注册账号、安装客户端或使用相关服务前，请仔细阅读本服务条款。"
+      title={m.terms_title()}
+      updatedAt={m.legal_updated_date()}
+      summary={m.terms_summary()}
       active="terms"
     >
       <section>
-        <h2>1. 服务说明与运营主体</h2>
+        <h2>{m.terms_s1_title()}</h2>
         <p>
-          Lateron（以下称“本服务”）由 <code>[待填写：运营主体全称]</code>
-          （以下称“我们”）提供，涵盖 Lateron 官网以及桌面端与移动端客户端应用。
+          {m.terms_s1_p1_prefix()}
+          <code>{m.terms_s1_p1_entity()}</code>
+          {m.terms_s1_p1_suffix()}
         </p>
         <p>
-          本服务面向个人内容收藏与阅读场景，提供社交媒体链接与公开网页解析、阅读排版、划线与批注、内容整理检索、跨设备内容同步以及可选的
-          AI 阅读辅助能力。您访问或使用本服务，即视为同意受本条款及{" "}
-          <Link to="/privacy">隐私政策</Link>、
-          <Link to="/refund">退款政策</Link> 约束。
-        </p>
-      </section>
-
-      <section>
-        <h2>2. 账号注册与安全</h2>
-        <ul>
-          <li>
-            您需使用本人合法拥有的有效电子邮箱完成验证注册，并妥善保管密码及登录设备。
-          </li>
-          <li>
-            若使用扫码登录或其他快捷授权方式，请在操作前核对设备信息并明确确认；因您自行泄露凭据或不当授权造成的损失由您自行承担。
-          </li>
-          <li>
-            您应具备所在司法辖区规定的完全民事行为能力；如未满法定年龄，请在监护人同意与指导下使用本服务。
-          </li>
-          <li>
-            如发现账号存在未经授权的访问或异常活动，请尽快修改密码并通过官方邮箱联系我们。
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>3. 内容收藏、解析与知识产权</h2>
-        <ul>
-          <li>
-            Lateron
-            作为个人阅读与稍后读工具，仅响应您的主动操作在客户端本地对指定链接或分享文本进行提取与排版整理。
-          </li>
-          <li>
-            您收藏或解析的第三方文章、图文与视频，其著作权及一切相关权利仍归原权利人或原平台所有。您应仅将保存内容用于个人学习、研究或欣赏，不得用于未经授权的公开传播、批量抓取或商业用途。
-          </li>
-          <li>
-            若您在客户端中自行配置了第三方站点凭据以访问个人可见内容，请确保该使用符合原平台的服务协议，并自行承担相关合规责任。
-          </li>
-          <li>
-            您在 Lateron
-            中自行创作的笔记、批注与整理结构归您本人所有。我们仅在为您提供同步、备份或您主动触发的
-            AI 辅助功能所必需的范围内处理相关数据。
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>4. 会员服务与兑换码</h2>
-        <ul>
-          <li>
-            我们提供基础免费服务及可选的付费会员服务。具体会员权益、适用周期、价格与限额（包括云端同步能力、设备数量或官方
-            AI 使用额度等）以购买或兑换时的页面展示为准。
-          </li>
-          <li>
-            若您通过官方或授权渠道获取会员兑换码，兑换码仅限本人账号按规则核销使用，不可转让、倒卖或兑换现金；如存在违规获取或异常核销行为，我们有权停用未核销兑换码并限制相关权益。
-          </li>
-          <li>
-            会员到期后，若未续费，账号将恢复为基础状态；我们不会因会员到期而擅自删除您保存在本机的内容库。退款规则请参阅{" "}
-            <Link to="/refund">退款政策</Link>。
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>5. 合理使用规范</h2>
-        <p>您在使用本服务时不得从事以下行为：</p>
-        <ul>
-          <li>
-            利用本服务存储、传播违反适用法律法规或侵犯他人合法权益的内容；
-          </li>
-          <li>
-            对服务接口、同步通道或诊断接口进行恶意压测、逆向破解、绕过限流或破坏系统稳定性的行为；
-          </li>
-          <li>
-            未经许可转售、出租账号或将个人会员权限共享用于自动化批量服务。
-          </li>
-        </ul>
-        <p>
-          若发现违反本条款的行为，我们有权视情节采取警告、暂停同步、限制功能或终止账号等措施。
+          {m.terms_s1_p2_prefix()}
+          <Link to="/privacy">{m.footer_privacy()}</Link>
+          {m.terms_s1_p2_mid()}
+          <Link to="/refund">{m.footer_refund()}</Link>
+          {m.terms_s1_p2_suffix()}
         </p>
       </section>
 
       <section>
-        <h2>6. 第三方平台与 AI 功能免责声明</h2>
+        <h2>{m.terms_s2_title()}</h2>
         <ul>
+          <li>{m.terms_s2_li1()}</li>
+          <li>{m.terms_s2_li2()}</li>
+          <li>{m.terms_s2_li3()}</li>
+          <li>{m.terms_s2_li4()}</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>{m.terms_s3_title()}</h2>
+        <ul>
+          <li>{m.terms_s3_li1()}</li>
+          <li>{m.terms_s3_li2()}</li>
+          <li>{m.terms_s3_li3()}</li>
+          <li>{m.terms_s3_li4()}</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>{m.terms_s4_title()}</h2>
+        <ul>
+          <li>{m.terms_s4_li1()}</li>
+          <li>{m.terms_s4_li2()}</li>
           <li>
-            社交媒体与公开网页的结构、访问策略及可用性由第三方平台决定，我们无法保证特定站点或历史链接始终可解析，但会持续维护与补充解析能力。
-          </li>
-          <li>
-            AI
-            阅读助手生成的内容仅供参考，可能存在不准确或遗漏之处，不构成专业意见；请以原文内容为准。
-          </li>
-          <li>
-            我们会尽力保障同步与账号服务稳定运行，但因不可抗力、基础网络故障或系统维护导致的短暂中断，我们不承担间接或附带损失责任。
+            {m.terms_s4_li3_prefix()}
+            <Link to="/refund">{m.footer_refund()}</Link>
+            {m.terms_s4_li3_suffix()}
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>7. 条款变更、适用法律与联系方式</h2>
+        <h2>{m.terms_s5_title()}</h2>
+        <p>{m.terms_s5_intro()}</p>
+        <ul>
+          <li>{m.terms_s5_li1()}</li>
+          <li>{m.terms_s5_li2()}</li>
+          <li>{m.terms_s5_li3()}</li>
+        </ul>
+        <p>{m.terms_s5_outro()}</p>
+      </section>
+
+      <section>
+        <h2>{m.terms_s6_title()}</h2>
+        <ul>
+          <li>{m.terms_s6_li1()}</li>
+          <li>{m.terms_s6_li2()}</li>
+          <li>{m.terms_s6_li3()}</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>{m.terms_s7_title()}</h2>
+        <p>{m.terms_s7_p1()}</p>
         <p>
-          我们可能随产品演进更新本条款。重要变更将通过官网公告、应用内提示或邮件通知您；更新生效后继续使用本服务即表示您接受修订内容。
-        </p>
-        <p>
-          本条款适用 <code>[待填写：适用法律与管辖地]</code>{" "}
-          法律。如对本条款有任何疑问，请联系：
-          <code>[待填写：官方支持邮箱，如 support@example.com]</code>。
+          {m.terms_s7_p2_prefix()}
+          <code>{m.terms_s7_p2_law()}</code>
+          {m.terms_s7_p2_mid()}
+          <code>{m.terms_s7_p2_email()}</code>
+          {m.terms_s7_p2_suffix()}
         </p>
       </section>
     </LegalPage>
