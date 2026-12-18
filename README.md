@@ -32,7 +32,7 @@ bun run build
 `src/lib/slots.ts` 的 `SITE_SLOTS` 集中管理截图和同源接口。下载与定价在浏览器端匿名读取，未配置或请求失败时保留页面默认内容。超级管理员可在配套后台「官网配置」发布，刷新页面即可查看新值。
 
 - `SITE_SLOTS.productPreview`：填写真实桌面/移动端浅色与暗黑截图路径（`lightImage` / `darkImage` / `mobileLightImage` / `mobileDarkImage`）后，首页首屏自动替换为真实双端截图；
-- `SITE_SLOTS.featurePreviews`：为首页功能卡片区（`parse` / `read` / `organize` / `sync`）分别填入浅深截图路径后，对应卡片自动替换为真实截图；
+- `SITE_SLOTS.featurePreviews`：为首页功能舞台区（`parse` / `read` / `organize` / `sync`）分别填入浅深截图路径后，切换胶囊 Tab 自动展示对应宽幅真实截图；
 - `SITE_SLOTS.endpoints.releases`：`/download` 从 `GET /api/v1/releases/latest` 获取版本号、更新日志与各平台直链；
 - `SITE_SLOTS.endpoints.pricing`：`/pricing` 从 `GET /api/v1/pricing` 获取价格、早鸟状态和固定购买链接。各语言共用覆盖值，留空的文案沿用本地翻译；
 - `SITE_SLOTS.endpoints.notice`：预留全站顶部通知横幅插槽（默认 `null` 不发请求；填入如 `/api/v1/site/notice` 后，返回有效通知时自动在全站顶部展示，支持 `info` / `promo` / `warning` 样式、可选徽标与跳转链接、生效时间窗 `startsAt` / `endsAt` 及按 `id` 记忆关闭状态）。
