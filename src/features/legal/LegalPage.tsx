@@ -80,9 +80,7 @@ export function LegalPage({
             <Link to="/terms">{m.footer_terms()}</Link>
             <Link to="/privacy">{m.footer_privacy()}</Link>
             <Link to="/refund">{m.footer_refund()}</Link>
-            <button type="button" className="footer-contact-btn">
-              {m.footer_contact()}
-            </button>
+            <Link to="/support">{m.footer_contact()}</Link>
           </div>
         </div>
       </footer>

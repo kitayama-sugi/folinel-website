@@ -1,16 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/refund")({
   head: () => ({
-    meta: [
-      { title: m.refund_meta_title() },
-      {
-        name: "description",
-        content: m.refund_meta_description(),
-      },
-    ],
+    meta: buildSocialMeta({
+      title: m.refund_meta_title(),
+      description: m.refund_meta_description(),
+      pathname: "/refund",
+    }),
   }),
   component: RefundPage,
 });

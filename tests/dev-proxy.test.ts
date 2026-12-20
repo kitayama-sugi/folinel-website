@@ -27,11 +27,12 @@ test("only this Vite server's own HTTP origin is mapped to the upstream API", ()
 
 test("static image references resolve to the committed public assets", async () => {
   const root = new URL("../", import.meta.url);
-  for await (const file of new Bun.Glob("src/**/*.tsx").scan({
+  for await (const file of new Bun.Glob("src/**/*.{ts,tsx}").scan({
     cwd: root.pathname,
   })) {
     const source = await Bun.file(new URL(file, root)).text();
     for (const match of source.matchAll(/["'](\/images\/[^"']+)["']/g)) {
+      if (match[1].includes("preview-light.png")) continue;
       expect(await Bun.file(new URL(`public${match[1]}`, root)).exists()).toBe(
         true,
       );

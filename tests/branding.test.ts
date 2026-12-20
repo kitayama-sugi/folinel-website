@@ -20,6 +20,7 @@ test("website titles, docs, scripts, messages, and interface copy consistently u
       "site_title_default",
       "download_meta_title",
       "pricing_meta_title",
+      "support_meta_title",
       "login_meta_title",
       "register_meta_title",
       "forgot_meta_title",
@@ -51,7 +52,9 @@ test("website titles, docs, scripts, messages, and interface copy consistently u
     "src/routes/index.tsx",
     "src/routes/download.tsx",
     "src/routes/pricing.tsx",
+    "src/routes/support.tsx",
     "src/routes/account.tsx",
+    "src/components/NotFoundPage.tsx",
     "src/features/auth/AuthShell.tsx",
     "src/features/legal/LegalPage.tsx",
   ]) {

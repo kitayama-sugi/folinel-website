@@ -1,16 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
-    meta: [
-      { title: m.privacy_meta_title() },
-      {
-        name: "description",
-        content: m.privacy_meta_description(),
-      },
-    ],
+    meta: buildSocialMeta({
+      title: m.privacy_meta_title(),
+      description: m.privacy_meta_description(),
+      pathname: "/privacy",
+    }),
   }),
   component: PrivacyPage,
 });

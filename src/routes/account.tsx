@@ -29,17 +29,17 @@ import {
 import { RedeemForm } from "../features/account/RedeemForm";
 import { SecuritySettings } from "../features/account/SecuritySettings";
 import { ApiError, errorMessage } from "../lib/api";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
-    meta: [
-      { title: m.account_meta_title() },
-      {
-        name: "description",
-        content: m.account_meta_description(),
-      },
-    ],
+    meta: buildSocialMeta({
+      title: m.account_meta_title(),
+      description: m.account_meta_description(),
+      pathname: "/account",
+      noIndex: true,
+    }),
   }),
   component: AccountPage,
 });

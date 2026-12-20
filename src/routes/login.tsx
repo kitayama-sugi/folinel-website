@@ -4,19 +4,31 @@ import { useState, type FormEvent } from "react";
 import { AuthShell } from "../features/auth/AuthShell";
 import { useMutation } from "@tanstack/react-query";
 import { signIn } from "../features/auth/api";
+import { validateExtensionCode } from "../features/extension-login/api";
 import {
   useAuthCompletion,
   useResendCountdown,
   retrySeconds,
 } from "../features/auth/hooks";
 import { errorMessage } from "../lib/api";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/login")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { extensionCode?: string } => ({
+    extensionCode: validateExtensionCode(search.extensionCode),
+  }),
   head: () => ({
     meta: [
-      { title: m.login_meta_title() },
-      { name: "description", content: m.login_meta_description() },
+      { name: "referrer", content: "no-referrer" },
+      ...buildSocialMeta({
+        title: m.login_meta_title(),
+        description: m.login_meta_description(),
+        pathname: "/login",
+        noIndex: true,
+      }),
     ],
   }),
   component: LoginPage,
@@ -26,7 +38,8 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const completeAuth = useAuthCompletion();
+  const { extensionCode } = Route.useSearch();
+  const completeAuth = useAuthCompletion(extensionCode);
   const login = useMutation({
     mutationFn: async () => {
       const normalizedEmail = email.trim().toLowerCase();

@@ -90,8 +90,8 @@ export interface ImagePairSlot {
  */
 export const SITE_SLOTS = {
   productPreview: {
-    lightImage: null as string | null,
-    darkImage: null as string | null,
+    lightImage: "/images/preview-desktop-light.webp" as string | null,
+    darkImage: "/images/preview-desktop-dark.webp" as string | null,
     mobileLightImage: null as string | null,
     mobileDarkImage: null as string | null,
   },

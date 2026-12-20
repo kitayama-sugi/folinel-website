@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError } from "../../lib/api";
 import { getAccountSession } from "./api";
+import { authCompletionDestination } from "../extension-login/api";
 import {
   setSessionEmail,
   setSessionToken,
@@ -10,14 +11,17 @@ import {
   useSessionToken,
 } from "./session";
 
-export function useAuthCompletion() {
+export function useAuthCompletion(extensionCode?: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return async (token: string, email?: string) => {
     await queryClient.cancelQueries({ queryKey: ["account"] });
     queryClient.removeQueries({ queryKey: ["account"] });
     setSessionToken(token, email);
-    await navigate({ to: "/account", replace: true });
+    await navigate({
+      ...authCompletionDestination(extensionCode),
+      replace: true,
+    });
   };
 }
 

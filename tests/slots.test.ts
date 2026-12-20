@@ -254,8 +254,8 @@ describe("content & API slots", () => {
 
   test("exposes desktop/mobile and per-feature screenshot slots plus official SVG platform icons", () => {
     expect(SITE_SLOTS.productPreview).toEqual({
-      lightImage: null,
-      darkImage: null,
+      lightImage: "/images/preview-desktop-light.webp",
+      darkImage: "/images/preview-desktop-dark.webp",
       mobileLightImage: null,
       mobileDarkImage: null,
     });

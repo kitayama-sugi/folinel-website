@@ -27,7 +27,7 @@ export function ProductPreview({
 
   return (
     <div
-      className="preview-stage"
+      className={`preview-stage${hasDesktopImage && !hasMobileImage ? " preview-stage-desktop-only" : ""}`}
       role={hasDesktopImage ? undefined : "img"}
       aria-label={hasDesktopImage ? undefined : m.home_preview_aria()}
     >
@@ -159,7 +159,7 @@ export function ProductPreview({
             className="preview-image preview-image-dark"
           />
         </div>
-      ) : (
+      ) : hasDesktopImage ? null : (
         <div className="preview-phone" aria-hidden="true">
           <div className="preview-phone-notch" />
           <div className="preview-phone-head">

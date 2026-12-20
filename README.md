@@ -1,6 +1,6 @@
 # Lateron 官网
 
-`/` 是产品首页，`/download` 是全平台客户端下载页，`/pricing` 是定价与方案页，`/account` 是账号中心。项目基于 TanStack Start、React、TypeScript、文件路由、TanStack Query 和 Tailwind CSS 4，并采用静态预渲染部署。
+`/` 是产品首页，`/download` 是全平台客户端下载页，`/pricing` 是定价与方案页，`/support` 是支持与联系页，`/account` 是账号中心。项目基于 TanStack Start、React、TypeScript、文件路由、TanStack Query 和 Tailwind CSS 4，并采用静态预渲染部署。
 
 ## 开发和构建
 
@@ -15,7 +15,9 @@ bun run build
 
 构建生成路由树，再执行类型检查。首次运行独立 `bun run typecheck` 前需要生成路由树。开发服务器把 `/api` 请求代理至本机 8098 端口的 Caddy；没有配置本地网关时，静态页面仍可正常预览。不要在浏览器内配置管理账号或正式同步的凭据。
 
-向官网静态目录（与相邻 `lateron-server` 的 `deploy/Caddyfile` 中站点 `root` 一致）发布 `dist/client/` 的内容，确保 `index.html`、`download/index.html`、`pricing/index.html` 以及各语言前缀目录（如 `zh/`、`en/`）同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 `lateron-server` 的 Caddyfile 与 API。
+向官网静态目录（与相邻 `lateron-server` 的 `deploy/Caddyfile` 中站点 `root` 一致）发布 `dist/client/` 的内容，确保 `index.html`、`download/index.html`、`pricing/index.html`、`support/index.html`、`robots.txt`、`sitemap.xml` 以及各语言前缀目录（如 `zh/`、`en/`）同时存在。不要上传 `dist/server`。发布与后端版本独立，配套使用相邻 `lateron-server` 的 Caddyfile 与 API。
+
+正式上线前请在 `src/lib/site.ts` 中核对 `SITE_CONFIG.origin`（线上域名）与 `SITE_CONFIG.supportEmail`（官方支持邮箱），并同步更新 `public/robots.txt` 与 `public/sitemap.xml` 的域名。
 
 ## 多语言（Paraglide JS）
 

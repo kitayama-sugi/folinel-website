@@ -13,6 +13,7 @@ import { BrandLogo } from "../components/BrandLogo";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { NavAuthActions } from "../components/NavAuthActions";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { buildSocialMeta } from "../lib/site";
 import {
   isExternalActionUrl,
   useReleaseManifest,
@@ -23,10 +24,11 @@ import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/download")({
   head: () => ({
-    meta: [
-      { title: m.download_meta_title() },
-      { name: "description", content: m.download_meta_description() },
-    ],
+    meta: buildSocialMeta({
+      title: m.download_meta_title(),
+      description: m.download_meta_description(),
+      pathname: "/download",
+    }),
   }),
   component: DownloadPage,
 });
@@ -333,9 +335,7 @@ function DownloadPage() {
             <Link to="/terms">{m.footer_terms()}</Link>
             <Link to="/privacy">{m.footer_privacy()}</Link>
             <Link to="/refund">{m.footer_refund()}</Link>
-            <button type="button" className="footer-contact-btn">
-              {m.footer_contact()}
-            </button>
+            <Link to="/support">{m.footer_contact()}</Link>
           </nav>
         </div>
       </footer>

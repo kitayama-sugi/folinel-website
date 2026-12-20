@@ -13,14 +13,17 @@ import {
   retrySeconds,
 } from "../features/auth/hooks";
 import { errorMessage } from "../lib/api";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
-    meta: [
-      { title: m.register_meta_title() },
-      { name: "description", content: m.register_meta_description() },
-    ],
+    meta: buildSocialMeta({
+      title: m.register_meta_title(),
+      description: m.register_meta_description(),
+      pathname: "/register",
+      noIndex: true,
+    }),
   }),
   component: RegisterPage,
 });

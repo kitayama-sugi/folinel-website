@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://lateron.app/zh</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/download</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/download" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/download" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/download" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/download</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/download" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/download" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/download" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/pricing" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/pricing" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/support</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/support" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/support" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/support" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/support</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/support" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/support" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/support" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/terms</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/terms" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/terms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/terms" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/terms</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/terms" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/terms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/terms" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/privacy" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/privacy" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/privacy" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/privacy" />
+  </url>
+  <url>
+    <loc>https://lateron.app/zh/refund</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/refund" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/refund" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/refund" />
+  </url>
+  <url>
+    <loc>https://lateron.app/en/refund</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://lateron.app/zh/refund" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://lateron.app/en/refund" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lateron.app/zh/refund" />
+  </url>
+</urlset>

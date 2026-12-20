@@ -145,7 +145,9 @@ button {
 .auth-shell,
 .account-shell,
 .pricing-shell,
-.download-shell {
+.download-shell,
+.support-shell,
+.notfound-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -935,6 +937,10 @@ button {
   padding-bottom: 28px;
 }
 
+.preview-stage-desktop-only {
+  padding-bottom: 0;
+}
+
 .preview-image-frame {
   border-radius: 20px;
   border: 1px solid var(--line);
@@ -1280,9 +1286,18 @@ button {
 }
 
 .preview-phone-image {
-  padding: 0;
+  width: 196px;
+  right: 18px;
+  bottom: 0;
+  padding: 6px;
+  border-radius: 28px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
   overflow: hidden;
-  background: var(--surface);
+}
+
+.preview-phone-image .preview-image {
+  border-radius: 21px;
 }
 
 .preview-phone-notch {
@@ -3910,6 +3925,260 @@ button {
 }
 
 /* ==========================================================================
+   Support Page (/support)
+   ========================================================================== */
+
+.support-main {
+  flex: 1;
+}
+
+.support-hero {
+  padding: 68px 0 42px;
+  text-align: center;
+}
+
+.support-hero h1 {
+  margin: 0 auto 14px;
+  max-width: 640px;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4.4vw, 44px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.026em;
+  color: var(--ink);
+}
+
+.support-hero p {
+  margin: 0 auto;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--ink-secondary);
+}
+
+.support-channels {
+  padding-bottom: 56px;
+}
+
+.support-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.support-card {
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  transition:
+    border-color 0.2s ease,
+    transform 0.22s ease;
+}
+
+.support-card:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-2px);
+}
+
+.support-card-primary {
+  border-color: var(--pro-card-border);
+  background: var(--pro-card-bg);
+}
+
+.support-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.support-card p {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.support-email-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.support-email-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.support-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.support-copy-btn:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.support-card-foot {
+  margin-top: auto;
+  display: flex;
+}
+
+.support-cta {
+  width: 100%;
+  justify-content: center;
+}
+
+.support-checklist {
+  margin-top: 22px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.support-checklist-head h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.support-checklist-head p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.support-checklist-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.support-checklist-items li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.support-checklist-items li svg {
+  margin-top: 4px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.support-faq {
+  padding: 12px 0 88px;
+}
+
+.support-policy-bar {
+  margin-top: 24px;
+}
+
+/* ==========================================================================
+   404 Not Found
+   ========================================================================== */
+
+.notfound-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 72px 0 96px;
+}
+
+.notfound-inner {
+  text-align: center;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.notfound-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  margin-bottom: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.notfound-inner h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  color: var(--ink);
+}
+
+.notfound-inner p {
+  margin: 0 0 28px;
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
+.notfound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 
@@ -3966,7 +4235,9 @@ button {
   .pack-grid,
   .rules-grid,
   .download-grid-3,
-  .download-grid-2 {
+  .download-grid-2,
+  .support-grid,
+  .support-checklist {
     grid-template-columns: 1fr;
   }
 
@@ -3985,7 +4256,8 @@ button {
     height: 38px;
   }
 
-  .download-hero {
+  .download-hero,
+  .support-hero {
     padding: 48px 0 32px;
   }
 

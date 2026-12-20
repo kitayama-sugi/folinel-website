@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /zh/account
+Disallow: /en/account
+Disallow: /login
+Disallow: /zh/login
+Disallow: /en/login
+Disallow: /register
+Disallow: /zh/register
+Disallow: /en/register
+Disallow: /forgot-password
+Disallow: /zh/forgot-password
+Disallow: /en/forgot-password
+
+Sitemap: https://lateron.app/sitemap.xml

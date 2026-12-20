@@ -1,16 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
-    meta: [
-      { title: m.terms_meta_title() },
-      {
-        name: "description",
-        content: m.terms_meta_description(),
-      },
-    ],
+    meta: buildSocialMeta({
+      title: m.terms_meta_title(),
+      description: m.terms_meta_description(),
+      pathname: "/terms",
+    }),
   }),
   component: TermsPage,
 });

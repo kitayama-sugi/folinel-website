@@ -8,11 +8,12 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { SiteNoticeBanner } from "../components/SiteNoticeBanner";
+import { getHtmlLang, LOCALE_REDIRECT_SCRIPT } from "../lib/i18n";
 import {
-  getAlternateLinks,
-  getHtmlLang,
-  LOCALE_REDIRECT_SCRIPT,
-} from "../lib/i18n";
+  buildSocialMeta,
+  getAbsoluteAlternateLinks,
+  getCanonicalUrl,
+} from "../lib/site";
 import {
   getThemePreference,
   LIGHT_THEME_COLOR,
@@ -31,11 +32,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             name: "viewport",
             content: "width=device-width, initial-scale=1, viewport-fit=cover",
           },
-          { title: m.site_title_default() },
-          {
-            name: "description",
-            content: m.site_description_default(),
-          },
+          ...buildSocialMeta({
+            title: m.site_title_default(),
+            description: m.site_description_default(),
+            pathname: leafPathname,
+          }),
           { name: "theme-color", content: LIGHT_THEME_COLOR },
         ],
         links: [
@@ -45,7 +46,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             href: "/images/lateron-mark.svg",
           },
           { rel: "alternate icon", href: "/images/lateron-mark.png" },
-          ...getAlternateLinks(leafPathname),
+          {
+            rel: "apple-touch-icon",
+            href: "/images/lateron-app-icon.png",
+          },
+          {
+            rel: "canonical",
+            href: getCanonicalUrl(leafPathname),
+          },
+          ...getAbsoluteAlternateLinks(leafPathname),
         ],
         scripts: [
           { children: LOCALE_REDIRECT_SCRIPT },

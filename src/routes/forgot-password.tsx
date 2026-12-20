@@ -9,14 +9,17 @@ import {
 import { useResendCountdown, retrySeconds } from "../features/auth/hooks";
 import { setSessionToken } from "../features/auth/session";
 import { errorMessage } from "../lib/api";
+import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
-    meta: [
-      { title: m.forgot_meta_title() },
-      { name: "description", content: m.forgot_meta_description() },
-    ],
+    meta: buildSocialMeta({
+      title: m.forgot_meta_title(),
+      description: m.forgot_meta_description(),
+      pathname: "/forgot-password",
+      noIndex: true,
+    }),
   }),
   component: ForgotPasswordPage,
 });
