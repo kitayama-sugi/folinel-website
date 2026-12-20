@@ -11,13 +11,25 @@ import {
   useSessionToken,
 } from "./session";
 
-export function useAuthCompletion(extensionCode?: string) {
+export function useAuthCompletion(extensionCode?: string, library?: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return async (token: string, email?: string) => {
-    await queryClient.cancelQueries({ queryKey: ["account"] });
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: ["account"] }),
+      queryClient.cancelQueries({ queryKey: ["library"] }),
+    ]);
     queryClient.removeQueries({ queryKey: ["account"] });
+    queryClient.removeQueries({ queryKey: ["library"] });
     setSessionToken(token, email);
+    if (!extensionCode && library !== undefined) {
+      await navigate({
+        to: "/library",
+        search: { read: library || undefined },
+        replace: true,
+      });
+      return;
+    }
     await navigate({
       ...authCompletionDestination(extensionCode),
       replace: true,

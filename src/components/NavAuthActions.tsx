@@ -15,6 +15,14 @@ export function NavAuthActions({ className, onNavigate }: NavAuthActionsProps) {
     return (
       <div className={className}>
         <Link
+          to="/library"
+          search={{ read: undefined }}
+          className="nav-login-btn"
+          onClick={onNavigate}
+        >
+          {m.library_open()}
+        </Link>
+        <Link
           to="/account"
           className="nav-account-btn"
           title={label}

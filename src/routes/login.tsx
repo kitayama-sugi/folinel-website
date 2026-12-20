@@ -17,8 +17,12 @@ import * as m from "../paraglide/messages.js";
 export const Route = createFileRoute("/login")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { extensionCode?: string } => ({
+  ): { extensionCode?: string; library?: string } => ({
     extensionCode: validateExtensionCode(search.extensionCode),
+    library:
+      typeof search.library === "string" && search.library.length <= 128
+        ? search.library
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -38,8 +42,8 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const { extensionCode } = Route.useSearch();
-  const completeAuth = useAuthCompletion(extensionCode);
+  const { extensionCode, library } = Route.useSearch();
+  const completeAuth = useAuthCompletion(extensionCode, library);
   const login = useMutation({
     mutationFn: async () => {
       const normalizedEmail = email.trim().toLowerCase();

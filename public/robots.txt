@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /library
+Disallow: /zh/library
+Disallow: /en/library
 Disallow: /account
 Disallow: /zh/account
 Disallow: /en/account

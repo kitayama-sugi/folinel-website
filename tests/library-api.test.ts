@@ -1,0 +1,275 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { setSessionToken } from "../src/features/auth/session";
+import {
+  loadLibrary,
+  saveArticleNote,
+  saveHighlight,
+  saveReadingPosition,
+  saveThought,
+  setEntryFlag,
+} from "../src/features/library/api";
+
+const originalFetch = globalThis.fetch;
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+const calls: Array<{ path: string; init: RequestInit }> = [];
+const entry = {
+  id: "entry-1",
+  canonical_url: "https://example.com/article",
+  title: "Article",
+  author: "Author",
+  summary: "Summary",
+  kind: "article",
+  saved_at: 1700000000,
+  updated_at: 1700000000,
+  is_read: 0,
+  is_starred: 1,
+  is_archived: 0,
+};
+const anchor = { block: 0, text: "Hello world", start: 0, end: 5 };
+const raw = {
+  entry,
+  content: { body_key: "body-1", result_json: '{"publishedAt":"2026-01-01"}' },
+  marks: [
+    {
+      id: "mark-1",
+      quote: "Hello",
+      color: "purple",
+      style: "background",
+      has_highlight: 1,
+      note: "Thought",
+      anchors_json: JSON.stringify([anchor]),
+      created_at: 1,
+    },
+  ],
+};
+let snapshot: unknown;
+let body: unknown;
+let writeResponse: Response;
+
+beforeEach(() => {
+  const storage = new Map<string, string>();
+  const provider = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storage.set(key, value);
+    },
+    removeItem: (key: string) => {
+      storage.delete(key);
+    },
+  };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: provider,
+      sessionStorage: provider,
+      location: { href: "http://localhost/en/library" },
+    },
+  });
+  setSessionToken("library-test-token");
+  calls.length = 0;
+  snapshot = { version: "1", articles: [raw] };
+  body = { key: "body-1", markdown: "Hello world" };
+  writeResponse = Response.json({ changed: true });
+  globalThis.fetch = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const path = String(input);
+    calls.push({ path, init: init ?? {} });
+    if (path.endsWith("/body/get")) return Response.json(body);
+    if (JSON.parse(String(init?.body)).reader) return Response.json(snapshot);
+    return writeResponse.clone();
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  setSessionToken(null);
+  globalThis.fetch = originalFetch;
+  if (originalWindow)
+    Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+});
+
+test("library loads authenticated snapshot and body with sync headers and normalizes flags and anchors", async () => {
+  const result = await loadLibrary();
+  expect(result.version).toBe("1");
+  expect(result.articles[0].entry).toMatchObject({
+    is_read: false,
+    is_starred: true,
+    is_archived: false,
+  });
+  expect(result.articles[0].marks[0]).toMatchObject({
+    has_highlight: true,
+    anchors: [anchor],
+  });
+  expect(result.articles[0].markdown).toBe("Hello world");
+  expect(result.articles[0].metadata).toEqual({ publishedAt: "2026-01-01" });
+  expect(calls).toHaveLength(2);
+  for (const { path, init } of calls) {
+    expect(path).toStartWith("/api/v1/account/library/crdt/");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer library-test-token",
+      "x-folinel-sync-version": "1",
+    });
+    expect(new Headers(init.headers).get("x-folinel-sync-client")).toBeTruthy();
+    expect(init.credentials).toBe("omit");
+    expect(init.cache).toBe("no-store");
+  }
+});
+
+test("empty library succeeds without fetching bodies", async () => {
+  snapshot = { version: "1", articles: [] };
+  expect((await loadLibrary()).articles).toEqual([]);
+  expect(calls).toHaveLength(1);
+});
+
+for (const invalid of [
+  null,
+  {},
+  { version: "1", articles: {} },
+  { version: "1", articles: [null] },
+  {
+    version: "1",
+    articles: [{ ...raw, entry: { ...entry, canonical_url: "not-a-url" } }],
+  },
+  {
+    version: "1",
+    articles: [
+      { ...raw, entry: { ...entry, canonical_url: "javascript:alert(1)" } },
+    ],
+  },
+  {
+    version: "1",
+    articles: [{ ...raw, content: { ...raw.content, result_json: "invalid" } }],
+  },
+  {
+    version: "1",
+    articles: [{ ...raw, content: { ...raw.content, result_json: "null" } }],
+  },
+  {
+    version: "1",
+    articles: [
+      { ...raw, marks: [{ ...raw.marks[0], anchors_json: "[null]" }] },
+    ],
+  },
+  {
+    version: "1",
+    articles: [
+      {
+        ...raw,
+        marks: [
+          {
+            ...raw.marks[0],
+            anchors_json: JSON.stringify([{ ...anchor, end: 100 }]),
+          },
+        ],
+      },
+    ],
+  },
+]) {
+  test(`malformed library response is rejected: ${JSON.stringify(invalid)}`, async () => {
+    snapshot = invalid;
+    await expect(loadLibrary()).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
+}
+
+test("body must match requested key and contain Markdown", async () => {
+  for (const invalid of [
+    null,
+    {},
+    { key: "other", markdown: "private" },
+    { key: "body-1", markdown: 1 },
+  ]) {
+    body = invalid;
+    await expect(loadLibrary()).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  }
+});
+
+test("query cancellation reaches body fetch and stops loading", async () => {
+  const controller = new AbortController();
+  let bodySignal: AbortSignal | null | undefined;
+  globalThis.fetch = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    if (!String(input).endsWith("/body/get")) return Response.json(snapshot);
+    bodySignal = init?.signal;
+    return new Promise<Response>((_, reject) => {
+      bodySignal?.addEventListener("abort", () => reject(bodySignal?.reason), {
+        once: true,
+      });
+      controller.abort(new Error("cancelled library"));
+    });
+  }) as typeof fetch;
+  await expect(loadLibrary(controller.signal)).rejects.toThrow(
+    "cancelled library",
+  );
+  expect(bodySignal?.aborted).toBe(true);
+});
+
+test("no account means no snapshot or write request", async () => {
+  setSessionToken(null);
+  await expect(loadLibrary()).rejects.toMatchObject({ status: 401 });
+  await expect(saveArticleNote(entry.id, "note")).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(calls).toHaveLength(0);
+});
+
+test("write helpers use explicit operations and increasing microsecond times", async () => {
+  await setEntryFlag(entry.id, "is_archived", true);
+  await saveArticleNote(entry.id, "note");
+  await saveReadingPosition(entry.id, 0, anchor.text, 0.5);
+  await saveHighlight(entry.id, "Hello", [anchor]);
+  await saveThought(entry.id, "Hello", [anchor], "thought");
+  const operations = calls.map(
+    ({ init }) => JSON.parse(String(init.body)).operation,
+  );
+  expect(operations.map((operation) => operation.type)).toEqual([
+    "flag",
+    "note",
+    "position",
+    "highlight",
+    "writeThought",
+  ]);
+  expect(operations[0]).toMatchObject({
+    entry: entry.id,
+    field: "is_archived",
+    value: true,
+  });
+  expect(operations[2]).toMatchObject({
+    block: 0,
+    text: anchor.text,
+    fraction: 0,
+    progress: 0.5,
+  });
+  expect(operations[3]).toMatchObject({
+    quote: "Hello",
+    anchors: [anchor],
+    color: "purple",
+    style: "background",
+  });
+  for (let index = 1; index < operations.length; index++)
+    expect(operations[index].time).toBeGreaterThan(operations[index - 1].time);
+});
+
+test("writes reject failed and malformed responses without retrying", async () => {
+  writeResponse = Response.json(
+    { error: { code: "RATE_LIMITED", message: "wait" } },
+    { status: 429 },
+  );
+  await expect(saveArticleNote(entry.id, "note")).rejects.toMatchObject({
+    code: "RATE_LIMITED",
+  });
+  expect(calls).toHaveLength(1);
+  writeResponse = Response.json({});
+  await expect(saveArticleNote(entry.id, "note")).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(calls).toHaveLength(2);
+});

@@ -18,6 +18,7 @@ const CANONICAL_ROUTES = [
   "/register",
   "/forgot-password",
   "/account",
+  "/library",
   "/terms",
   "/privacy",
   "/refund",

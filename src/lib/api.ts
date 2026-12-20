@@ -17,6 +17,7 @@ interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
   body?: unknown;
   authenticated?: boolean;
+  syncClient?: string;
   signal?: AbortSignal;
 }
 
@@ -35,6 +36,12 @@ export async function apiRequest<T>(
       method: options.method ?? "GET",
       headers: {
         Accept: "application/json",
+        ...(options.syncClient
+          ? {
+              "x-folinel-sync-version": "1",
+              "x-folinel-sync-client": options.syncClient,
+            }
+          : {}),
         ...(options.body !== undefined
           ? { "Content-Type": "application/json" }
           : {}),

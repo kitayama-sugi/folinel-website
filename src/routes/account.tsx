@@ -4,6 +4,7 @@ import {
   Crown,
   Gift,
   KeyRound,
+  Library,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
@@ -80,8 +81,12 @@ function AccountPage() {
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
       }
-      await queryClient.cancelQueries({ queryKey: ["account"] });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["account"] }),
+        queryClient.cancelQueries({ queryKey: ["library"] }),
+      ]);
       queryClient.removeQueries({ queryKey: ["account"] });
+      queryClient.removeQueries({ queryKey: ["library"] });
       setSessionToken(null);
     },
   });
@@ -97,6 +102,8 @@ function AccountPage() {
     if (ready && !token) {
       void queryClient.cancelQueries({ queryKey: ["account"] });
       queryClient.removeQueries({ queryKey: ["account"] });
+      void queryClient.cancelQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ queryKey: ["library"] });
       void navigate({ to: "/login", replace: true });
     }
   }, [ready, token, navigate, queryClient]);
@@ -202,6 +209,14 @@ function AccountPage() {
                 </div>
               </div>
               <nav className="account-nav">
+                <Link
+                  to="/library"
+                  search={{ read: undefined }}
+                  className="account-nav-item"
+                >
+                  <Library size={16} aria-hidden="true" />
+                  <span>{m.library_open()}</span>
+                </Link>
                 {tabs.map(({ key, label, icon: Icon }) => (
                   <button
                     key={key}
