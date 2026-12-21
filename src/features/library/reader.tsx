@@ -25,9 +25,12 @@ import {
   PanelRight,
   Plus,
   RotateCcw,
+  Share2,
+  Sparkles,
   Star,
   Sun,
   Tag,
+  Trash2,
   Type,
   X,
 } from "lucide-react";
@@ -37,6 +40,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type RefObject,
 } from "react";
 import { errorMessage } from "../../lib/api";
@@ -63,6 +67,7 @@ import {
   type LibraryArticle,
   type Mark,
   type MarkColor,
+  type MarkStyle,
 } from "./api";
 import {
   articleHostname,
@@ -82,9 +87,101 @@ import {
   writeStoredAppearance,
   type ReaderAppearance,
 } from "./preferences";
+import { anchorsMatch, findMarkAtPoint } from "./selection";
+import { useReaderSelection, type SelectionSource } from "./useReaderSelection";
 
 type ReaderToolbarMenu = "folder" | "tags" | "appearance" | "more" | null;
+type AiQuickAction = "explain" | "translate" | "summarize";
 
+const MARK_COLORS: readonly MarkColor[] = [
+  "pink",
+  "purple",
+  "blue",
+  "green",
+  "yellow",
+];
+const MARK_STYLES: readonly MarkStyle[] = ["background", "underline", "wavy"];
+const MARK_COLOR_SWATCH: Record<MarkColor, string> = {
+  pink: "#e85d7c",
+  purple: "#8f62e8",
+  blue: "#3d8bfd",
+  green: "#2ea85d",
+  yellow: "#d9921a",
+};
+const HIGHLIGHT_COLOR_STORAGE_KEY = "lateron.reader.highlightColor";
+const HIGHLIGHT_STYLE_STORAGE_KEY = "lateron.reader.highlightStyle";
+
+function readStoredHighlightColor(): MarkColor {
+  if (typeof window === "undefined") return "purple";
+  try {
+    const raw = window.localStorage.getItem(HIGHLIGHT_COLOR_STORAGE_KEY);
+    if (raw && (MARK_COLORS as readonly string[]).includes(raw)) {
+      return raw as MarkColor;
+    }
+  } catch {
+    // Ignore storage read failures.
+  }
+  return "purple";
+}
+
+function readStoredHighlightStyle(): MarkStyle {
+  if (typeof window === "undefined") return "background";
+  try {
+    const raw = window.localStorage.getItem(HIGHLIGHT_STYLE_STORAGE_KEY);
+    if (raw && (MARK_STYLES as readonly string[]).includes(raw)) {
+      return raw as MarkStyle;
+    }
+  } catch {
+    // Ignore storage read failures.
+  }
+  return "background";
+}
+
+function writeStoredHighlightPref(color: MarkColor, style: MarkStyle) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HIGHLIGHT_COLOR_STORAGE_KEY, color);
+    window.localStorage.setItem(HIGHLIGHT_STYLE_STORAGE_KEY, style);
+  } catch {
+    // Ignore storage write failures.
+  }
+}
+
+async function writeClipboardText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback (e.g., mobile LAN HTTP context).
+    }
+  }
+  if (typeof document === "undefined") return false;
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.left = "-9999px";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  document.body.removeChild(textarea);
+  return copied;
+}
+
+function selectionAnchorKey(anchors: readonly Anchor[]): string {
+  return anchors
+    .map((anchor) => `${anchor.block}:${anchor.start}-${anchor.end}`)
+    .join(",");
+}
 function formatDateValue(raw: unknown): string | undefined {
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
     const ms = raw > 1e12 ? raw : raw * 1000;
@@ -276,28 +373,44 @@ function useHighlightPaint(
     for (const mark of marks) {
       const rangesForMark = ranges.get(mark.id) ?? [];
       if (!rangesForMark.length) continue;
-      const name = `lateron-${mark.color}`;
-      const current = highlights.get(name) ?? new Highlight();
-      if (mark.has_highlight)
+      const style: MarkStyle = (MARK_STYLES as readonly string[]).includes(
+        mark.style,
+      )
+        ? mark.style
+        : "background";
+      if (mark.has_highlight) {
+        const name = `lateron-${mark.color}-${style}`;
+        const current = highlights.get(name) ?? new Highlight();
+        try {
+          current.priority = 2;
+        } catch {
+          // Ignore read-only priority implementations.
+        }
         rangesForMark.forEach((range) => current.add(range));
-      if (mark.note) {
+        highlights.set(name, current);
+      }
+      if (
+        mark.note?.trim() &&
+        (!mark.has_highlight || style === "background")
+      ) {
         const thoughts = highlights.get("lateron-thought") ?? new Highlight();
+        try {
+          thoughts.priority = 1;
+        } catch {
+          // Ignore read-only priority implementations.
+        }
         rangesForMark.forEach((range) => thoughts.add(range));
         highlights.set("lateron-thought", thoughts);
       }
-      highlights.set(name, current);
     }
     if ("highlights" in CSS) {
-      for (const name of [
-        "pink",
-        "purple",
-        "blue",
-        "green",
-        "yellow",
-        "thought",
-      ]) {
-        CSS.highlights.delete(`lateron-${name}`);
+      for (const color of MARK_COLORS) {
+        CSS.highlights.delete(`lateron-${color}`);
+        for (const style of MARK_STYLES) {
+          CSS.highlights.delete(`lateron-${color}-${style}`);
+        }
       }
+      CSS.highlights.delete("lateron-thought");
       highlights.forEach((highlight, name) =>
         CSS.highlights.set(name, highlight),
       );
@@ -342,12 +455,15 @@ export function LibraryReader({
 }: ReaderProps) {
   const contentRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const selectionMenuRef = useRef<HTMLDivElement>(null);
   const themePreference = useThemePreference();
   const [appearance, setAppearance] = useState<ReaderAppearance>(() =>
     readStoredAppearance(),
   );
   const [openMenu, setOpenMenu] = useState<ReaderToolbarMenu>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedSelection, setCopiedSelection] = useState(false);
+  const [sharedSelection, setSharedSelection] = useState(false);
   const [panel, setPanel] = useState<"info" | "notes" | "outline" | null>(null);
   const [lastPanel, setLastPanel] = useState<"info" | "notes" | "outline">(
     "info",
@@ -360,14 +476,38 @@ export function LibraryReader({
   const [selection, setSelection] = useState<{
     quote: string;
     anchors: Anchor[];
+    source: SelectionSource;
   }>();
   const [composer, setComposer] = useState<"article" | "thought" | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiAction, setAiAction] = useState<AiQuickAction>("explain");
+  const [aiCopiedPrompt, setAiCopiedPrompt] = useState(false);
   const [draft, setDraft] = useState("");
-  const [selectionColor, setSelectionColor] = useState<MarkColor>("purple");
+  const [selectionColor, setSelectionColor] = useState<MarkColor>(() =>
+    readStoredHighlightColor(),
+  );
+  const [selectionStyle, setSelectionStyle] = useState<MarkStyle>(() =>
+    readStoredHighlightStyle(),
+  );
+  const [optimisticHighlight, setOptimisticHighlight] = useState<{
+    key: string;
+    quote: string;
+    anchors: Anchor[];
+    hasHighlight: boolean;
+    color: MarkColor;
+    style: MarkStyle;
+  } | null>(null);
   const markedRead = useRef(false);
   const restored = useRef(false);
   const mounted = useRef(true);
   const writing = useRef(false);
+  const highlightQueue = useRef<Promise<void>>(Promise.resolve());
+  const highlightWriteSeq = useRef(0);
+  const highlightPendingCount = useRef(0);
+  const selectAnchorsRef = useRef<
+    (anchors: Anchor[], source?: SelectionSource) => boolean
+  >(() => false);
+  const clearSelectionRef = useRef<() => void>(() => {});
   const [busy, setBusy] = useState(false);
   const [writeError, setWriteError] = useState<unknown>();
 
@@ -384,6 +524,43 @@ export function LibraryReader({
     return () => window.clearTimeout(timer);
   }, [copiedLink]);
 
+  useEffect(() => {
+    if (!copiedSelection) return;
+    const timer = window.setTimeout(() => setCopiedSelection(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [copiedSelection]);
+
+  useEffect(() => {
+    if (!sharedSelection) return;
+    const timer = window.setTimeout(() => setSharedSelection(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [sharedSelection]);
+
+  useEffect(() => {
+    if (!aiCopiedPrompt) return;
+    const timer = window.setTimeout(() => setAiCopiedPrompt(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [aiCopiedPrompt]);
+
+  useEffect(() => {
+    if (highlightPendingCount.current > 0) return;
+    setOptimisticHighlight((current) => {
+      if (!current) return null;
+      const matched = article.marks.find(
+        (mark) =>
+          anchorsMatch(mark.anchors, current.anchors) ||
+          mark.quote === current.quote,
+      );
+      const converged = current.hasHighlight
+        ? Boolean(
+            matched?.has_highlight &&
+            matched.color === current.color &&
+            matched.style === current.style,
+          )
+        : !matched?.has_highlight;
+      return converged ? null : current;
+    });
+  }, [article.marks]);
   const updateAppearance = useCallback(
     (updater: (prev: ReaderAppearance) => ReaderAppearance) => {
       setAppearance((prev) => {
@@ -418,6 +595,38 @@ export function LibraryReader({
     [onChanged],
   );
 
+  const performHighlightWrite = useCallback(
+    (operation: () => Promise<unknown>) => {
+      const seq = ++highlightWriteSeq.current;
+      highlightPendingCount.current += 1;
+      setWriteError(undefined);
+      const task = highlightQueue.current.then(async () => {
+        try {
+          await operation();
+          if (!mounted.current) return true;
+          onChanged();
+          return true;
+        } catch (failure) {
+          if (mounted.current) setWriteError(failure);
+          return false;
+        } finally {
+          highlightPendingCount.current = Math.max(
+            0,
+            highlightPendingCount.current - 1,
+          );
+        }
+      });
+      highlightQueue.current = task.then(
+        () => undefined,
+        () => undefined,
+      );
+      return task.then((ok) => ({
+        ok,
+        isLatest: seq === highlightWriteSeq.current,
+      }));
+    },
+    [onChanged],
+  );
   const blocks = useMemo(
     () => tokenBlocks(article.markdown),
     [article.markdown],
@@ -425,8 +634,40 @@ export function LibraryReader({
   const headings = blocks.flatMap((block, index) =>
     block.heading ? [{ ...block.heading, index }] : [],
   );
-  useHighlightPaint(contentRef, article.marks, article.markdown);
-
+  const effectiveMarks = useMemo(() => {
+    if (!optimisticHighlight) return article.marks;
+    const index = article.marks.findIndex(
+      (mark) =>
+        anchorsMatch(mark.anchors, optimisticHighlight.anchors) ||
+        mark.quote === optimisticHighlight.quote,
+    );
+    if (index >= 0) {
+      const existing = article.marks[index]!;
+      const updated: Mark = {
+        ...existing,
+        has_highlight: optimisticHighlight.hasHighlight,
+        color: optimisticHighlight.color,
+        style: optimisticHighlight.style,
+      };
+      const next = [...article.marks];
+      next[index] = updated;
+      return next;
+    }
+    if (!optimisticHighlight.hasHighlight) return article.marks;
+    return [
+      ...article.marks,
+      {
+        id: `optimistic-${optimisticHighlight.key}`,
+        quote: optimisticHighlight.quote,
+        color: optimisticHighlight.color,
+        style: optimisticHighlight.style,
+        has_highlight: true,
+        anchors: optimisticHighlight.anchors,
+        created_at: Math.floor(Date.now() / 1000),
+      },
+    ];
+  }, [article.marks, optimisticHighlight]);
+  useHighlightPaint(contentRef, effectiveMarks, article.markdown);
   useEffect(() => {
     if (!article.entry.is_read && !markedRead.current) {
       markedRead.current = true;
@@ -515,50 +756,116 @@ export function LibraryReader({
     };
   }, [article.entry.id, article.position?.progress, blocks]);
 
-  const syncSelection = useCallback(() => {
-    if (composer) return;
-    const current = window.getSelection();
-    if (
-      !current ||
-      current.isCollapsed ||
-      !current.rangeCount ||
-      !contentRef.current
-    ) {
-      setSelection(undefined);
-      return;
-    }
-    const range = current.getRangeAt(0);
-    if (!contentRef.current.contains(range.commonAncestorContainer)) {
-      setSelection(undefined);
-      return;
-    }
-    const anchors = selectedAnchors(contentRef.current, range);
-    if (!anchors) {
-      setSelection(undefined);
-      return;
-    }
-    setSelection({
-      quote: anchors
-        .map((anchor) => anchor.text.slice(anchor.start, anchor.end))
-        .join(""),
-      anchors,
-    });
-  }, [composer]);
+  const selectionKey = useMemo(
+    () => (selection ? selectionAnchorKey(selection.anchors) : ""),
+    [selection],
+  );
+
+  const activeMark = useMemo(() => {
+    if (!selection) return undefined;
+    const byAnchors = effectiveMarks.find(
+      (mark) =>
+        (mark.has_highlight || Boolean(mark.note?.trim())) &&
+        anchorsMatch(mark.anchors, selection.anchors),
+    );
+    if (byAnchors) return byAnchors;
+    return effectiveMarks.find(
+      (mark) =>
+        (mark.has_highlight || Boolean(mark.note?.trim())) &&
+        mark.quote === selection.quote,
+    );
+  }, [effectiveMarks, selection]);
+
+  const isSelectionHighlighted = Boolean(activeMark?.has_highlight);
+  const activeHighlightColor = activeMark?.has_highlight
+    ? activeMark.color
+    : selectionColor;
+  const activeHighlightStyle = activeMark?.has_highlight
+    ? activeMark.style
+    : selectionStyle;
+  const activeThoughtText = activeMark?.note?.trim() ?? "";
 
   useEffect(() => {
-    let timer: number | undefined;
-    const onSelectionChange = () => {
-      if (composer) return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(syncSelection, 80);
-    };
-    document.addEventListener("selectionchange", onSelectionChange);
-    return () => {
-      document.removeEventListener("selectionchange", onSelectionChange);
-      window.clearTimeout(timer);
-    };
-  }, [composer, syncSelection]);
+    if (activeMark?.has_highlight) {
+      setSelectionColor(activeMark.color);
+      setSelectionStyle(activeMark.style);
+    }
+  }, [activeMark?.color, activeMark?.has_highlight, activeMark?.style]);
 
+  const copySelectionText = useCallback((quote: string) => {
+    void writeClipboardText(quote).then((ok) => {
+      if (ok && mounted.current) setCopiedSelection(true);
+    });
+  }, []);
+
+  const handleContentTap = useCallback(
+    (clientX: number, clientY: number) => {
+      const root = contentRef.current;
+      if (!root || composer !== null || aiOpen) return false;
+      const interactiveMarks = effectiveMarks.filter(
+        (mark) => mark.has_highlight || Boolean(mark.note?.trim()),
+      );
+      if (!interactiveMarks.length) return false;
+      const hit = findMarkAtPoint(
+        root,
+        interactiveMarks,
+        clientX,
+        clientY,
+        rangeForAnchor,
+      );
+      if (!hit) return false;
+      if (
+        selection &&
+        (anchorsMatch(selection.anchors, hit.anchors) ||
+          selection.quote === hit.quote)
+      ) {
+        clearSelectionRef.current();
+        return true;
+      }
+      if (hit.has_highlight) {
+        setSelectionColor(hit.color);
+        setSelectionStyle(hit.style);
+      }
+      return selectAnchorsRef.current(hit.anchors, "mark");
+    },
+    [aiOpen, composer, effectiveMarks, selection],
+  );
+
+  const appearanceLayoutKey = `${appearance.font}:${appearance.size}:${appearance.lineHeight}:${appearance.width}:${panel ?? ""}:${isSelectionHighlighted ? "hl" : "raw"}:${activeThoughtText ? "th" : "no"}`;
+
+  const {
+    visuals: selectionVisuals,
+    floatingMenu,
+    isDragging: isSelecting,
+    activeHandle,
+    useFallbackRects,
+    selectAnchors,
+    clearSelection,
+    consumeSuppressedClick,
+    handlePointerDown,
+  } = useReaderSelection({
+    contentRef,
+    scrollRef,
+    menuRef: selectionMenuRef,
+    articleId: article.entry.id,
+    layoutKey: appearanceLayoutKey,
+    disabled: composer !== null || aiOpen,
+    suppressSelectionPaint: isSelectionHighlighted,
+    computeAnchors: selectedAnchors,
+    onSelectionChange: (next) => {
+      setSelection(next);
+      if (!next) {
+        setCopiedSelection(false);
+        setSharedSelection(false);
+        setOptimisticHighlight(null);
+      }
+    },
+    onContentTap: handleContentTap,
+    onKeyboardCopy: copySelectionText,
+  });
+
+  selectAnchorsRef.current = selectAnchors;
+  clearSelectionRef.current = clearSelection;
   useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -614,24 +921,122 @@ export function LibraryReader({
     }
   }
 
-  async function writeMark(kind: "highlight" | "thought") {
+  async function toggleHighlightSelection() {
     if (!selection) return;
-    if (kind === "highlight") {
-      if (
-        await performWrite(() =>
-          saveHighlight(
-            article.entry.id,
-            selection.quote,
-            selection.anchors,
-            selectionColor,
-          ),
-        )
-      )
-        setSelection(undefined);
-    } else {
-      setDraft("");
-      setComposer("thought");
+    const { quote, anchors, source } = selection;
+    const key = selectionKey;
+    if (isSelectionHighlighted) {
+      const nextOptimistic = {
+        key,
+        quote,
+        anchors,
+        hasHighlight: false,
+        color: activeHighlightColor,
+        style: activeHighlightStyle,
+      };
+      setOptimisticHighlight(nextOptimistic);
+      const { ok, isLatest } = await performHighlightWrite(() =>
+        removeHighlight(article.entry.id, quote, anchors),
+      );
+      if (!ok) {
+        if (mounted.current && isLatest) setOptimisticHighlight(null);
+        return;
+      }
+      if (isLatest && source === "mark" && !activeThoughtText) {
+        clearSelection();
+      }
+      return;
     }
+
+    const color = selectionColor;
+    const style = selectionStyle;
+    writeStoredHighlightPref(color, style);
+    setOptimisticHighlight({
+      key,
+      quote,
+      anchors,
+      hasHighlight: true,
+      color,
+      style,
+    });
+    const { ok, isLatest } = await performHighlightWrite(() =>
+      saveHighlight(article.entry.id, quote, anchors, color, style),
+    );
+    if (!ok && mounted.current && isLatest) {
+      setOptimisticHighlight(null);
+    }
+  }
+
+  async function updateHighlightAppearance(
+    nextColor: MarkColor,
+    nextStyle: MarkStyle,
+  ) {
+    setSelectionColor(nextColor);
+    setSelectionStyle(nextStyle);
+    writeStoredHighlightPref(nextColor, nextStyle);
+    if (!selection) return;
+    if (
+      isSelectionHighlighted &&
+      activeHighlightColor === nextColor &&
+      activeHighlightStyle === nextStyle
+    ) {
+      return;
+    }
+    const { quote, anchors } = selection;
+    setOptimisticHighlight({
+      key: selectionKey,
+      quote,
+      anchors,
+      hasHighlight: true,
+      color: nextColor,
+      style: nextStyle,
+    });
+    const { ok, isLatest } = await performHighlightWrite(() =>
+      saveHighlight(article.entry.id, quote, anchors, nextColor, nextStyle),
+    );
+    if (!ok && mounted.current && isLatest) {
+      setOptimisticHighlight(null);
+    }
+  }
+
+  function openThoughtComposer() {
+    if (!selection) return;
+    setDraft(activeMark?.note ?? "");
+    setComposer("thought");
+  }
+
+  async function shareSelectionText() {
+    if (!selection) return;
+    const title = article.entry.title || hostname;
+    const shareText = `「${selection.quote}」\n—— ${title}${article.entry.canonical_url ? `\n${article.entry.canonical_url}` : ""}`;
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function"
+    ) {
+      try {
+        await navigator.share({
+          title,
+          text: shareText,
+          url: article.entry.canonical_url || undefined,
+        });
+        return;
+      } catch (failure) {
+        if (failure instanceof DOMException && failure.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    const copied = await writeClipboardText(shareText);
+    if (copied && mounted.current) {
+      setSharedSelection(true);
+    }
+  }
+
+  function openAiPanel() {
+    if (!selection) return;
+    setAiAction("explain");
+    setAiCopiedPrompt(false);
+    setAiOpen(true);
   }
 
   async function submitComposer() {
@@ -648,7 +1053,7 @@ export function LibraryReader({
     });
     if (saved) {
       setComposer(null);
-      setSelection(undefined);
+      clearSelection();
     }
   }
 
@@ -1091,9 +1496,7 @@ export function LibraryReader({
                       <button
                         key={value}
                         type="button"
-                        className={
-                          themePreference === value ? "is-active" : ""
-                        }
+                        className={themePreference === value ? "is-active" : ""}
                         aria-pressed={themePreference === value}
                         onClick={() => setThemePreference(value)}
                       >
@@ -1292,19 +1695,40 @@ export function LibraryReader({
         <div
           className="reader-scroll"
           ref={scrollRef}
-          onMouseUp={syncSelection}
           onClick={(event) => {
-            if (mobileDockVisible || openMenu) return;
+            if (consumeSuppressedClick()) return;
+            if (mobileDockVisible || openMenu || selection) return;
             const target = event.target as HTMLElement | null;
             if (
-              target?.closest("a, button, input, textarea, select, label") ||
-              window.getSelection()?.toString()
+              target?.closest(
+                "a, button, input, textarea, select, label, [data-reader-selection-ui]",
+              )
             ) {
               return;
             }
             setMobileDockVisible(true);
           }}
         >
+          {useFallbackRects &&
+            selectionVisuals &&
+            !composer &&
+            !aiOpen &&
+            (!isSelectionHighlighted || isSelecting) && (
+              <div className="reader-selection-rects" aria-hidden="true">
+                {selectionVisuals.rects.map((rect, index) => (
+                  <span
+                    key={index}
+                    className="reader-selection-rect"
+                    style={{
+                      left: `${rect.left}px`,
+                      top: `${rect.top}px`,
+                      width: `${rect.width}px`,
+                      height: `${rect.height}px`,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
           <article className="reader-article" ref={contentRef}>
             <header className="reader-article-header">
               {(folders.length > 0 || tags.length > 0) && (
@@ -1360,60 +1784,224 @@ export function LibraryReader({
               ))}
             </div>
           </article>
-          {selection && (
-            <div className="selection-actions" role="toolbar">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void writeMark("highlight")}
-              >
-                <Highlighter size={15} />
-                {m.reader_highlight()}
-              </button>
+          {selectionVisuals &&
+            !composer &&
+            !aiOpen &&
+            selection?.source === "gesture" && (
+              <>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={`reader-selection-handle is-start ${activeHandle === "start" ? "is-dragging" : ""}`}
+                  data-reader-selection-ui
+                  aria-label="Selection start handle"
+                  style={{
+                    left: `${selectionVisuals.startHandle.x}px`,
+                    top: `${selectionVisuals.startHandle.top}px`,
+                    height: `${selectionVisuals.startHandle.height}px`,
+                  }}
+                  onPointerDown={(event) => handlePointerDown("start", event)}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  <span
+                    className="reader-selection-handle-bar"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="reader-selection-handle-knob"
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={`reader-selection-handle is-end ${activeHandle === "end" ? "is-dragging" : ""}`}
+                  data-reader-selection-ui
+                  aria-label="Selection end handle"
+                  style={{
+                    left: `${selectionVisuals.endHandle.x}px`,
+                    top: `${selectionVisuals.endHandle.top}px`,
+                    height: `${selectionVisuals.endHandle.height}px`,
+                  }}
+                  onPointerDown={(event) => handlePointerDown("end", event)}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  <span
+                    className="reader-selection-handle-bar"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="reader-selection-handle-knob"
+                    aria-hidden="true"
+                  />
+                </button>
+              </>
+            )}
+          {selection &&
+            !composer &&
+            !aiOpen &&
+            !isSelecting &&
+            selectionVisuals && (
               <div
-                className="selection-colors"
-                role="group"
-                aria-label={m.reader_highlight_color()}
+                ref={selectionMenuRef}
+                className={`selection-actions ${floatingMenu?.visible ? "is-visible" : "is-measuring"} ${isSelectionHighlighted ? "has-style-row" : ""}`}
+                role="toolbar"
+                data-reader-selection-ui
+                data-placement={floatingMenu?.placement ?? "top"}
+                style={
+                  floatingMenu
+                    ? ({
+                        left: `${floatingMenu.left}px`,
+                        top: `${floatingMenu.top}px`,
+                        "--selection-arrow-left": `${floatingMenu.arrowLeft}px`,
+                      } as CSSProperties)
+                    : undefined
+                }
+                onPointerDown={(event) => event.stopPropagation()}
+                onContextMenu={(event) => event.preventDefault()}
               >
-                {(["pink", "purple", "blue", "green", "yellow"] as const).map(
-                  (color) => (
+                <div className="selection-main-card">
+                  {activeThoughtText && (
                     <button
-                      key={color}
                       type="button"
-                      className={`color-dot color-dot-${color} ${selectionColor === color ? "is-selected" : ""}`}
-                      aria-label={m.reader_color({ color })}
-                      onClick={() => setSelectionColor(color)}
-                    />
-                  ),
+                      className="selection-thought-preview"
+                      onClick={openThoughtComposer}
+                    >
+                      <MessageSquareText size={13} aria-hidden="true" />
+                      <span className="selection-thought-preview-text">
+                        {activeThoughtText}
+                      </span>
+                      <span className="selection-thought-preview-edit">
+                        {m.reader_edit()}
+                      </span>
+                    </button>
+                  )}
+                  <div className="selection-action-row">
+                    <button
+                      type="button"
+                      className={`selection-action-btn ${copiedSelection ? "is-active" : ""}`}
+                      onClick={() => copySelectionText(selection.quote)}
+                    >
+                      {copiedSelection ? (
+                        <Check size={16} aria-hidden="true" />
+                      ) : (
+                        <Copy size={16} aria-hidden="true" />
+                      )}
+                      <span>
+                        {copiedSelection ? m.reader_copied() : m.reader_copy()}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`selection-action-btn ${isSelectionHighlighted ? "is-destructive" : ""}`}
+                      onClick={() => void toggleHighlightSelection()}
+                    >
+                      {isSelectionHighlighted ? (
+                        <Trash2 size={16} aria-hidden="true" />
+                      ) : (
+                        <Highlighter size={16} aria-hidden="true" />
+                      )}
+                      <span>
+                        {isSelectionHighlighted
+                          ? m.reader_delete_highlight()
+                          : m.reader_highlight()}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`selection-action-btn ${activeThoughtText ? "is-active" : ""}`}
+                      onClick={openThoughtComposer}
+                    >
+                      <MessageSquareText size={16} aria-hidden="true" />
+                      <span>{m.reader_thought()}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="selection-action-btn"
+                      onClick={openAiPanel}
+                    >
+                      <Sparkles size={16} aria-hidden="true" />
+                      <span>{m.reader_ai()}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`selection-action-btn ${sharedSelection ? "is-active" : ""}`}
+                      onClick={() => void shareSelectionText()}
+                    >
+                      {sharedSelection ? (
+                        <Check size={16} aria-hidden="true" />
+                      ) : (
+                        <Share2 size={16} aria-hidden="true" />
+                      )}
+                      <span>
+                        {sharedSelection ? m.reader_shared() : m.reader_share()}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                {isSelectionHighlighted && (
+                  <div className="selection-style-card">
+                    <div
+                      className="selection-colors"
+                      role="group"
+                      aria-label={m.reader_highlight_color()}
+                    >
+                      {MARK_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          className={`color-dot color-dot-${color} ${activeHighlightColor === color ? "is-selected" : ""}`}
+                          aria-label={m.reader_color({ color })}
+                          aria-pressed={activeHighlightColor === color}
+                          onClick={() =>
+                            void updateHighlightAppearance(
+                              color,
+                              activeHighlightStyle,
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                    <span className="selection-style-sep" aria-hidden="true" />
+                    <div
+                      className="selection-styles"
+                      role="group"
+                      aria-label={m.reader_highlight_style()}
+                    >
+                      {MARK_STYLES.map((style) => {
+                        const label =
+                          style === "background"
+                            ? m.reader_style_background()
+                            : style === "underline"
+                              ? m.reader_style_underline()
+                              : m.reader_style_wavy();
+                        return (
+                          <button
+                            key={style}
+                            type="button"
+                            className={`selection-style-btn ${activeHighlightStyle === style ? "is-selected" : ""}`}
+                            title={label}
+                            aria-label={label}
+                            aria-pressed={activeHighlightStyle === style}
+                            onClick={() =>
+                              void updateHighlightAppearance(
+                                activeHighlightColor,
+                                style,
+                              )
+                            }
+                          >
+                            <HighlightStyleGlyph
+                              style={style}
+                              color={MARK_COLOR_SWATCH[activeHighlightColor]}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
-              <button type="button" onClick={() => void writeMark("thought")}>
-                <MessageSquareText size={15} aria-hidden="true" />
-                {m.reader_write_thought()}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(article.note?.body ?? "");
-                  setComposer("article");
-                }}
-              >
-                <FileText size={15} aria-hidden="true" />
-                {m.reader_article_note()}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void navigator.clipboard
-                    ?.writeText(selection.quote)
-                    .catch(setWriteError)
-                }
-              >
-                <Copy size={15} aria-hidden="true" />
-                {m.reader_copy()}
-              </button>
-            </div>
-          )}
+            )}
         </div>
         <nav
           className={`reader-mobile-dock ${
@@ -1531,7 +2119,11 @@ export function LibraryReader({
                 setComposer("article");
               }}
               onEditThought={(mark) => {
-                setSelection({ quote: mark.quote, anchors: mark.anchors });
+                setSelection({
+                  quote: mark.quote,
+                  anchors: mark.anchors,
+                  source: "mark",
+                });
                 setDraft(mark.note ?? "");
                 setComposer("thought");
               }}
@@ -1580,6 +2172,21 @@ export function LibraryReader({
           error={writeError}
           onClose={() => setComposer(null)}
           onSubmit={() => void submitComposer()}
+        />
+      )}
+      {aiOpen && selection && (
+        <AiSelectionPanel
+          quote={selection.quote}
+          articleTitle={article.entry.title || hostname}
+          action={aiAction}
+          copied={aiCopiedPrompt}
+          onActionChange={setAiAction}
+          onCopyPrompt={(promptText) => {
+            void writeClipboardText(promptText).then((ok) => {
+              if (ok && mounted.current) setAiCopiedPrompt(true);
+            });
+          }}
+          onClose={() => setAiOpen(false)}
         />
       )}
     </div>
@@ -1698,7 +2305,10 @@ function ReaderPanel({
               <h2 className="reader-info-title">
                 {article.entry.title || m.library_untitled()}
               </h2>
-              <div className="reader-info-statuses" aria-label={m.reader_info_status()}>
+              <div
+                className="reader-info-statuses"
+                aria-label={m.reader_info_status()}
+              >
                 <span
                   className={`reader-status-pill ${article.entry.is_read ? "is-read" : "is-unread"}`}
                 >
@@ -1813,17 +2423,13 @@ function ReaderPanel({
               </div>
               <div className="reader-info-row">
                 <dt>{m.reader_reading_time()}</dt>
-                <dd>
-                  {m.reader_minutes({ minutes: String(readingMinutes) })}
-                </dd>
+                <dd>{m.reader_minutes({ minutes: String(readingMinutes) })}</dd>
               </div>
             </dl>
           </section>
 
           <section className="reader-info-section">
-            <h3 className="reader-info-section-title">
-              {m.reader_organize()}
-            </h3>
+            <h3 className="reader-info-section-title">{m.reader_organize()}</h3>
             {folders.length > 0 || tags.length > 0 ? (
               <div className="reader-taxonomy">
                 {folders.map((item) => (
@@ -2051,6 +2657,193 @@ function Composer({
             disabled={busy}
           >
             {m.library_save()}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HighlightStyleGlyph({
+  style,
+  color,
+}: {
+  style: MarkStyle;
+  color: string;
+}) {
+  if (style === "background") {
+    return (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        aria-hidden="true"
+      >
+        <rect
+          x="2"
+          y="3"
+          width="16"
+          height="14"
+          rx="4"
+          fill={color}
+          fillOpacity="0.32"
+        />
+        <path
+          d="M6.4 13.8L9.65 5.8H10.5L13.75 13.8M7.55 11.15H12.6"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (style === "underline") {
+    return (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M6.4 12.6L9.65 4.8H10.5L13.75 12.6M7.55 10.05H12.6"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="3.5"
+          y1="15.8"
+          x2="16.5"
+          y2="15.8"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M6.4 12.4L9.65 4.6H10.5L13.75 12.4M7.55 9.85H12.6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 15.8C4.1 14.5 5.2 14.5 6.3 15.8C7.4 17.1 8.5 17.1 9.6 15.8C10.7 14.5 11.8 14.5 12.9 15.8C14 17.1 15.1 17.1 16.2 15.8C16.6 15.3 17 15.1 17.3 15.1"
+        stroke={color}
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function AiSelectionPanel({
+  quote,
+  articleTitle,
+  action,
+  copied,
+  onActionChange,
+  onCopyPrompt,
+  onClose,
+}: {
+  quote: string;
+  articleTitle: string;
+  action: AiQuickAction;
+  copied: boolean;
+  onActionChange: (next: AiQuickAction) => void;
+  onCopyPrompt: (promptText: string) => void;
+  onClose: () => void;
+}) {
+  const instruction =
+    action === "explain"
+      ? m.reader_ai_explain()
+      : action === "translate"
+        ? m.reader_ai_translate()
+        : m.reader_ai_summarize();
+  const promptText = `${instruction}：\n「${quote}」\n\n来源：《${articleTitle}》`;
+
+  return (
+    <div
+      className="composer-backdrop"
+      role="presentation"
+      onMouseDown={onClose}
+    >
+      <div
+        className="composer reader-ai-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={m.reader_ai_panel_title()}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="composer-head">
+          <strong className="reader-ai-panel-title">
+            <Sparkles size={15} aria-hidden="true" />
+            {m.reader_ai_panel_title()}
+          </strong>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label={m.library_close()}
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <blockquote className="reader-ai-quote">{quote}</blockquote>
+        <div className="reader-ai-pills" role="tablist">
+          {(["explain", "translate", "summarize"] as const).map((item) => {
+            const label =
+              item === "explain"
+                ? m.reader_ai_explain()
+                : item === "translate"
+                  ? m.reader_ai_translate()
+                  : m.reader_ai_summarize();
+            return (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={action === item}
+                className={`reader-ai-pill ${action === item ? "is-active" : ""}`}
+                onClick={() => onActionChange(item)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="reader-ai-notice">{m.reader_ai_coming_soon()}</p>
+        <div className="composer-actions">
+          <button type="button" className="cta-secondary" onClick={onClose}>
+            {m.library_close()}
+          </button>
+          <button
+            type="button"
+            className="cta-primary"
+            onClick={() => onCopyPrompt(promptText)}
+          >
+            {copied ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <Copy size={14} aria-hidden="true" />
+            )}
+            {copied ? m.reader_ai_copied_prompt() : m.reader_ai_copy_prompt()}
           </button>
         </div>
       </div>

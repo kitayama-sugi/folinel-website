@@ -6,6 +6,7 @@ import {
   deleteFolder,
   deleteTag,
   loadLibrary,
+  removeHighlight,
   saveArticleNote,
   saveHighlight,
   saveReadingPosition,
@@ -360,4 +361,66 @@ test("entry folder and tag assignment helpers emit expected CRDT operations", as
     tag: "tag-1",
     enabled: false,
   });
+});
+
+test("highlight style and unhighlight helpers emit expected CRDT operations", async () => {
+  await saveHighlight(entry.id, "Hello", [anchor], "blue", "underline");
+  await saveHighlight(entry.id, "Hello", [anchor], "green", "wavy");
+  await removeHighlight(entry.id, "Hello", [anchor]);
+
+  const operations = calls.map(
+    ({ init }) => JSON.parse(String(init.body)).operation,
+  );
+  expect(operations).toHaveLength(3);
+  expect(operations[0]).toMatchObject({
+    entry: entry.id,
+    type: "highlight",
+    quote: "Hello",
+    anchors: [anchor],
+    color: "blue",
+    style: "underline",
+  });
+  expect(operations[1]).toMatchObject({
+    entry: entry.id,
+    type: "highlight",
+    quote: "Hello",
+    anchors: [anchor],
+    color: "green",
+    style: "wavy",
+  });
+  expect(operations[2]).toMatchObject({
+    entry: entry.id,
+    type: "unhighlight",
+    quote: "Hello",
+    anchors: [anchor],
+  });
+});
+
+test("taxonomy ID generation falls back cleanly when crypto.randomUUID is unavailable", async () => {
+  const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", {
+    value: {
+      getRandomValues: (bytes: Uint8Array) => {
+        for (let i = 0; i < bytes.length; i += 1)
+          bytes[i] = (i * 17 + 3) & 0xff;
+        return bytes;
+      },
+    },
+    configurable: true,
+  });
+  try {
+    await createFolder("Mobile LAN");
+    await createTag("Offline");
+    const operations = calls.map(
+      ({ init }) => JSON.parse(String(init.body)).operation,
+    );
+    const uuidV4 =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    expect(operations[0].id).toMatch(uuidV4);
+    expect(operations[1].id).toMatch(uuidV4);
+  } finally {
+    if (originalCrypto) {
+      Object.defineProperty(globalThis, "crypto", originalCrypto);
+    }
+  }
 });

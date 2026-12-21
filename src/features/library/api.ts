@@ -60,16 +60,39 @@ export interface LibrarySnapshot {
 let lastMicros = 0;
 let syncClient = "";
 
+function generateUuid(): string {
+  const cryptoObj =
+    typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    cryptoObj.getRandomValues(bytes);
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+      "",
+    );
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const rand = (Math.random() * 16) | 0;
+    const value = char === "x" ? rand : (rand & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 function clientId() {
   if (syncClient) return syncClient;
   const key = "lateron.website.sync-client.v1";
   try {
     const stored = window.localStorage.getItem(key);
     if (stored) return (syncClient = stored);
-    syncClient = crypto.randomUUID();
+    syncClient = generateUuid();
     window.localStorage.setItem(key, syncClient);
   } catch {
-    syncClient = crypto.randomUUID();
+    syncClient = generateUuid();
   }
   return syncClient;
 }
@@ -280,7 +303,7 @@ export function createFolder(name: string, parentId?: string | null) {
   }
   return writeTaxonomyOperation({
     type: "folderCreate",
-    id: crypto.randomUUID(),
+    id: generateUuid(),
     name: trimmed,
     parentId: parentId ?? null,
   });
@@ -321,7 +344,7 @@ export function createTag(name: string) {
   }
   return writeTaxonomyOperation({
     type: "tagCreate",
-    id: crypto.randomUUID(),
+    id: generateUuid(),
     name: trimmed,
   });
 }
