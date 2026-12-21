@@ -5,12 +5,16 @@ import {
   Check,
   ChevronLeft,
   Copy,
+  ExternalLink,
   FileText,
+  Folder,
+  Hash,
   Highlighter,
   Info,
   List,
   MessageSquareText,
   NotebookPen,
+  Star,
   X,
 } from "lucide-react";
 import {
@@ -21,18 +25,30 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { ThemeToggle } from "../../components/ThemeToggle";
 import { errorMessage } from "../../lib/api";
 import { getSessionToken } from "../auth/session";
+import {
+  normalizeTextWithBoundaries,
+  normalizedOffsetAtRawBoundary,
+} from "./anchors";
 import {
   saveArticleNote,
   saveHighlight,
   saveReadingPosition,
   saveThought,
+  removeHighlight,
   setEntryFlag,
   type Anchor,
   type LibraryArticle,
   type Mark,
+  type MarkColor,
 } from "./api";
+import {
+  estimateReadingMinutes,
+  type NormalizedFolder,
+  type NormalizedTag,
+} from "./model";
 import * as m from "../../paraglide/messages.js";
 
 function readableToken(token: Token): string {
@@ -70,14 +86,14 @@ function tokenBlocks(markdown: string) {
 }
 
 function normalizedText(element: Element) {
-  return (element.textContent ?? "").replace(/\s+/g, " ");
+  return normalizeTextWithBoundaries(element.textContent ?? "").text;
 }
 
 function boundaryText(root: Element, container: Node, offset: number) {
   const range = document.createRange();
   range.setStart(root, 0);
   range.setEnd(container, offset);
-  return range.toString().replace(/\s+/g, " ");
+  return range.toString();
 }
 
 export function selectedAnchors(
@@ -88,23 +104,33 @@ export function selectedAnchors(
   const anchors: Anchor[] = [];
   for (const [index, block] of blocks.entries()) {
     if (!range.intersectsNode(block)) continue;
+    const blockRange = document.createRange();
+    blockRange.selectNodeContents(block);
     const intersection = document.createRange();
     intersection.selectNodeContents(block);
-    if (intersection.compareBoundaryPoints(Range.START_TO_START, range) < 0)
-      intersection.setStart(range.startContainer, range.startOffset);
-    if (intersection.compareBoundaryPoints(Range.END_TO_END, range) > 0)
-      intersection.setEnd(range.endContainer, range.endOffset);
-    const text = normalizedText(block);
-    const start = Math.min(
-      text.length,
-      boundaryText(block, intersection.startContainer, intersection.startOffset)
-        .length,
+    if (range.compareBoundaryPoints(Range.START_TO_START, blockRange) <= 0)
+      intersection.setStart(block, 0);
+    else intersection.setStart(range.startContainer, range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, blockRange) >= 0)
+      intersection.setEnd(block, block.childNodes.length);
+    else intersection.setEnd(range.endContainer, range.endOffset);
+    const normalized = normalizeTextWithBoundaries(block.textContent ?? "");
+    const startRaw = boundaryText(
+      block,
+      intersection.startContainer,
+      intersection.startOffset,
+    ).length;
+    const endRaw = boundaryText(
+      block,
+      intersection.endContainer,
+      intersection.endOffset,
+    ).length;
+    const start = normalizedOffsetAtRawBoundary(
+      normalized.boundaries,
+      startRaw,
     );
-    const end = Math.min(
-      text.length,
-      boundaryText(block, intersection.endContainer, intersection.endOffset)
-        .length,
-    );
+    const end = normalizedOffsetAtRawBoundary(normalized.boundaries, endRaw);
+    const text = normalized.text;
     if (end > start) anchors.push({ block: index, text, start, end });
   }
   return anchors.length ? anchors : undefined;
@@ -237,20 +263,32 @@ function useHighlightPaint(
 
 interface ReaderProps {
   article: LibraryArticle;
+  folders?: NormalizedFolder[];
+  tags?: NormalizedTag[];
   onBack: () => void;
   onChanged: () => void;
 }
 
-export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
+export function LibraryReader({
+  article,
+  folders = [],
+  tags = [],
+  onBack,
+  onChanged,
+}: ReaderProps) {
   const contentRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<"info" | "notes" | "outline" | null>(null);
+  const [scrollProgress, setScrollProgress] = useState(() =>
+    Math.max(0, Math.min(1, article.position?.progress ?? 0)),
+  );
   const [selection, setSelection] = useState<{
     quote: string;
     anchors: Anchor[];
   }>();
   const [composer, setComposer] = useState<"article" | "thought" | null>(null);
   const [draft, setDraft] = useState("");
+  const [selectionColor, setSelectionColor] = useState<MarkColor>("purple");
   const markedRead = useRef(false);
   const restored = useRef(false);
   const mounted = useRef(true);
@@ -315,7 +353,14 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
       const progress =
         scroll.scrollHeight <= scroll.clientHeight
           ? 1
-          : scroll.scrollTop / (scroll.scrollHeight - scroll.clientHeight);
+          : Math.max(
+              0,
+              Math.min(
+                1,
+                scroll.scrollTop / (scroll.scrollHeight - scroll.clientHeight),
+              ),
+            );
+      setScrollProgress(progress);
       const visible = blocks.findIndex((_, index) => {
         const node = contentRef.current?.querySelector(
           `[data-reader-block="${index}"]`,
@@ -372,7 +417,12 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
     if (kind === "highlight") {
       if (
         await performWrite(() =>
-          saveHighlight(article.entry.id, selection.quote, selection.anchors),
+          saveHighlight(
+            article.entry.id,
+            selection.quote,
+            selection.anchors,
+            selectionColor,
+          ),
         )
       )
         setSelection(undefined);
@@ -407,6 +457,8 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
       ? published
       : new Date(article.entry.saved_at * 1000).toLocaleDateString();
 
+  const readingMinutes = estimateReadingMinutes(article.markdown);
+
   return (
     <div className="library-reader">
       <header className="reader-toolbar">
@@ -414,30 +466,68 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
           className="icon-button"
           type="button"
           onClick={onBack}
+          title={m.library_back()}
           aria-label={m.library_back()}
         >
-          <ChevronLeft size={19} />
+          <ChevronLeft size={19} aria-hidden="true" />
         </button>
         <div className="reader-toolbar-title">
           <strong>{article.entry.title || m.library_untitled()}</strong>
-          <span>{source.hostname}</span>
+          <span>{source.hostname.replace(/^www\./, "")}</span>
         </div>
         <div className="reader-toolbar-actions">
           <button
-            className="icon-button"
+            className={`icon-button ${article.entry.is_starred ? "is-starred" : ""}`}
             type="button"
-            onClick={() => setPanel(panel === "outline" ? null : "outline")}
-            aria-label={m.reader_outline()}
+            disabled={busy}
+            onClick={() =>
+              void performWrite(() =>
+                setEntryFlag(
+                  article.entry.id,
+                  "is_starred",
+                  !article.entry.is_starred,
+                ),
+              )
+            }
+            title={
+              article.entry.is_starred ? m.library_unstar() : m.library_star()
+            }
+            aria-label={
+              article.entry.is_starred ? m.library_unstar() : m.library_star()
+            }
           >
-            <List size={17} />
+            <Star
+              size={16}
+              fill={article.entry.is_starred ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
           </button>
           <button
-            className="icon-button"
+            className={`icon-button ${panel === "outline" ? "is-active" : ""}`}
+            type="button"
+            onClick={() => setPanel(panel === "outline" ? null : "outline")}
+            title={m.reader_outline()}
+            aria-label={m.reader_outline()}
+          >
+            <List size={17} aria-hidden="true" />
+          </button>
+          <button
+            className={`icon-button ${panel === "notes" ? "is-active" : ""}`}
             type="button"
             onClick={() => setPanel(panel === "notes" ? null : "notes")}
+            title={m.reader_notes()}
             aria-label={m.reader_notes()}
           >
-            <NotebookPen size={17} />
+            <NotebookPen size={17} aria-hidden="true" />
+          </button>
+          <button
+            className={`icon-button ${panel === "info" ? "is-active" : ""}`}
+            type="button"
+            onClick={() => setPanel(panel === "info" ? null : "info")}
+            title={m.reader_info()}
+            aria-label={m.reader_info()}
+          >
+            <Info size={16} aria-hidden="true" />
           </button>
           <button
             className={`icon-button ${article.entry.is_read ? "is-active" : ""}`}
@@ -452,9 +542,18 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
                 ),
               )
             }
-            aria-label={m.library_mark_read()}
+            title={
+              article.entry.is_read
+                ? m.library_mark_unread()
+                : m.library_mark_read()
+            }
+            aria-label={
+              article.entry.is_read
+                ? m.library_mark_unread()
+                : m.library_mark_read()
+            }
           >
-            <Check size={17} />
+            <Check size={17} aria-hidden="true" />
           </button>
           <button
             className={`icon-button ${article.entry.is_archived ? "is-active" : ""}`}
@@ -469,9 +568,18 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
                 ),
               )
             }
-            aria-label={m.library_archive()}
+            title={
+              article.entry.is_archived
+                ? m.library_unarchive()
+                : m.library_archive()
+            }
+            aria-label={
+              article.entry.is_archived
+                ? m.library_unarchive()
+                : m.library_archive()
+            }
           >
-            <Archive size={17} />
+            <Archive size={16} aria-hidden="true" />
           </button>
           <button
             className="icon-button"
@@ -480,10 +588,25 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
               setDraft(article.note?.body ?? "");
               setComposer("article");
             }}
+            title={m.reader_article_note()}
             aria-label={m.reader_article_note()}
           >
-            <FileText size={17} />
+            <FileText size={16} aria-hidden="true" />
           </button>
+          <a
+            className="icon-button"
+            href={article.entry.canonical_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={m.library_open_original()}
+            aria-label={m.library_open_original()}
+          >
+            <ExternalLink size={15} aria-hidden="true" />
+          </a>
+          <ThemeToggle />
+        </div>
+        <div className="reader-progress-bar" aria-hidden="true">
+          <span style={{ width: `${Math.round(scrollProgress * 100)}%` }} />
         </div>
       </header>
       {writeError != null && (
@@ -499,10 +622,46 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
         >
           <article className="reader-article" ref={contentRef}>
             <header className="reader-article-header">
-              <h1>{article.entry.title}</h1>
+              {(folders.length > 0 || tags.length > 0) && (
+                <div className="reader-taxonomy">
+                  {folders.map((item) => (
+                    <span
+                      key={`rf-${item.id}`}
+                      className="library-chip library-chip-folder"
+                    >
+                      <Folder
+                        size={11}
+                        style={item.color ? { color: item.color } : undefined}
+                        aria-hidden="true"
+                      />
+                      <span>{item.name}</span>
+                    </span>
+                  ))}
+                  {tags.map((item) => (
+                    <span
+                      key={`rt-${item.id}`}
+                      className="library-chip library-chip-tag"
+                    >
+                      <Hash
+                        size={11}
+                        style={item.color ? { color: item.color } : undefined}
+                        aria-hidden="true"
+                      />
+                      <span>{item.name}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <h1>{article.entry.title || m.library_untitled()}</h1>
               <div className="reader-byline">
-                <span>{article.entry.author || source.hostname}</span>
+                <span>
+                  {article.entry.author ||
+                    source.hostname.replace(/^www\./, "")}
+                </span>
                 <span>{date}</span>
+                <span>
+                  {m.reader_minutes({ minutes: String(readingMinutes) })}
+                </span>
               </div>
               {article.entry.summary && (
                 <p className="reader-summary">{article.entry.summary}</p>
@@ -529,6 +688,23 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
                 <Highlighter size={15} />
                 {m.reader_highlight()}
               </button>
+              <div
+                className="selection-colors"
+                role="group"
+                aria-label={m.reader_highlight_color()}
+              >
+                {(["pink", "purple", "blue", "green", "yellow"] as const).map(
+                  (color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`color-dot color-dot-${color} ${selectionColor === color ? "is-selected" : ""}`}
+                      aria-label={m.reader_color({ color })}
+                      onClick={() => setSelectionColor(color)}
+                    />
+                  ),
+                )}
+              </div>
               <button type="button" onClick={() => void writeMark("thought")}>
                 <MessageSquareText size={15} />
                 {m.reader_write_thought()}
@@ -550,6 +726,9 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
         {panel && (
           <ReaderPanel
             article={article}
+            folders={folders}
+            tags={tags}
+            readingMinutes={readingMinutes}
             panel={panel}
             onPanel={setPanel}
             headings={headings}
@@ -562,6 +741,35 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
             onArticleNote={() => {
               setDraft(article.note?.body ?? "");
               setComposer("article");
+            }}
+            onEditThought={(mark) => {
+              setSelection({ quote: mark.quote, anchors: mark.anchors });
+              setDraft(mark.note ?? "");
+              setComposer("thought");
+            }}
+            onToggleHighlight={(mark) => {
+              void performWrite(() =>
+                mark.has_highlight
+                  ? removeHighlight(article.entry.id, mark.quote, mark.anchors)
+                  : saveHighlight(
+                      article.entry.id,
+                      mark.quote,
+                      mark.anchors,
+                      mark.color,
+                      mark.style,
+                    ),
+              );
+            }}
+            onChangeColor={(mark, color) => {
+              void performWrite(() =>
+                saveHighlight(
+                  article.entry.id,
+                  mark.quote,
+                  mark.anchors,
+                  color,
+                  mark.style,
+                ),
+              );
             }}
           />
         )}
@@ -587,20 +795,32 @@ export function LibraryReader({ article, onBack, onChanged }: ReaderProps) {
 
 function ReaderPanel({
   article,
+  folders,
+  tags,
+  readingMinutes,
   panel,
   onPanel,
   headings,
   onClose,
   onLocate,
   onArticleNote,
+  onEditThought,
+  onToggleHighlight,
+  onChangeColor,
 }: {
   article: LibraryArticle;
+  folders: NormalizedFolder[];
+  tags: NormalizedTag[];
+  readingMinutes: number;
   panel: "info" | "notes" | "outline";
   onPanel: (panel: "info" | "notes" | "outline") => void;
   headings: Array<{ level: number; title: string; index: number }>;
   onClose: () => void;
   onLocate: (index: number) => void;
   onArticleNote: () => void;
+  onEditThought: (mark: Mark) => void;
+  onToggleHighlight: (mark: Mark) => void;
+  onChangeColor: (mark: Mark, color: MarkColor) => void;
 }) {
   const notes = article.marks.filter((mark) => mark.has_highlight || mark.note);
   return (
@@ -646,18 +866,65 @@ function ReaderPanel({
           <h2>{m.reader_information()}</h2>
           <dl>
             <dt>{m.reader_source()}</dt>
-            <dd>{new URL(article.entry.canonical_url).hostname}</dd>
+            <dd>
+              <a
+                href={article.entry.canonical_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="reader-info-link"
+              >
+                {new URL(article.entry.canonical_url).hostname.replace(
+                  /^www\./,
+                  "",
+                )}
+              </a>
+            </dd>
             <dt>{m.reader_reading_time()}</dt>
             <dd>
               {m.reader_minutes({
-                minutes: String(
-                  Math.max(1, Math.ceil(article.markdown.length / 500)),
-                ),
+                minutes: String(readingMinutes),
               })}
             </dd>
             <dt>{m.reader_highlights_count()}</dt>
             <dd>{notes.length}</dd>
           </dl>
+          {folders.length > 0 && (
+            <div className="reader-panel-taxonomy">
+              <h3>{m.library_folders()}</h3>
+              <div className="reader-taxonomy">
+                {folders.map((item) => (
+                  <span
+                    key={item.id}
+                    className="library-chip library-chip-folder"
+                  >
+                    <Folder
+                      size={11}
+                      style={item.color ? { color: item.color } : undefined}
+                      aria-hidden="true"
+                    />
+                    <span>{item.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {tags.length > 0 && (
+            <div className="reader-panel-taxonomy">
+              <h3>{m.library_tags()}</h3>
+              <div className="reader-taxonomy">
+                {tags.map((item) => (
+                  <span key={item.id} className="library-chip library-chip-tag">
+                    <Hash
+                      size={11}
+                      style={item.color ? { color: item.color } : undefined}
+                      aria-hidden="true"
+                    />
+                    <span>{item.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
       {panel === "outline" && (
@@ -691,18 +958,48 @@ function ReaderPanel({
           </button>
           {notes.length ? (
             notes.map((note) => (
-              <button
-                type="button"
-                className="reader-note-card"
-                key={note.id}
-                onClick={() => onLocate(note.anchors[0]?.block ?? 0)}
-              >
-                <span className={`note-swatch note-swatch-${note.color}`} />{" "}
-                <span>
-                  <strong>{note.quote}</strong>
-                  {note.note && <small>{note.note}</small>}
-                </span>
-              </button>
+              <div className="reader-note-card" key={note.id}>
+                <button
+                  type="button"
+                  className="reader-note-jump"
+                  onClick={() => onLocate(note.anchors[0]?.block ?? 0)}
+                >
+                  <span className={`note-swatch note-swatch-${note.color}`} />
+                  <span>
+                    <strong>{note.quote}</strong>
+                    {note.note && <small>{note.note}</small>}
+                  </span>
+                </button>
+                <div className="reader-note-actions">
+                  {(["pink", "purple", "blue", "green", "yellow"] as const).map(
+                    (color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        className={`color-dot color-dot-${color} ${note.color === color ? "is-selected" : ""}`}
+                        aria-label={m.reader_color({ color })}
+                        onClick={() => onChangeColor(note, color)}
+                      />
+                    ),
+                  )}
+                  <button
+                    type="button"
+                    className="reader-note-text-action"
+                    onClick={() => onEditThought(note)}
+                  >
+                    {m.reader_edit()}
+                  </button>
+                  <button
+                    type="button"
+                    className="reader-note-text-action"
+                    onClick={() => onToggleHighlight(note)}
+                  >
+                    {note.has_highlight
+                      ? m.reader_remove_highlight()
+                      : m.reader_restore_highlight()}
+                  </button>
+                </div>
+              </div>
             ))
           ) : (
             <p className="empty-state">{m.reader_no_notes()}</p>

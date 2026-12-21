@@ -1,4 +1,5 @@
 import { ApiError, apiRequest } from "../../lib/api";
+import { getSessionToken } from "../auth/session";
 import * as m from "../../paraglide/messages.js";
 
 export type MarkColor = "pink" | "purple" | "blue" | "green" | "yellow";
@@ -324,4 +325,109 @@ export function removeHighlight(
   anchors: Anchor[],
 ) {
   return writeLibraryOperation(entry, { type: "unhighlight", quote, anchors });
+}
+
+/**
+ * 订阅 CRDT 的轻量更新通知。SSE 只负责唤醒当前查询，正文仍通过
+ * 原有 extension/body 接口读取，避免把同步日志暴露给网页。
+ */
+export function watchLibraryEvents(onUpdate: () => void) {
+  const controller = new AbortController();
+  let active = true;
+  const token = getSessionToken();
+  const isCurrent = () =>
+    active &&
+    !controller.signal.aborted &&
+    !!token &&
+    getSessionToken() === token;
+
+  const wait = (milliseconds: number) =>
+    new Promise<void>((resolve) => {
+      const finish = () => {
+        window.clearTimeout(timer);
+        controller.signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = window.setTimeout(finish, milliseconds);
+      controller.signal.addEventListener("abort", finish, { once: true });
+      if (controller.signal.aborted) finish();
+    });
+
+  const run = async () => {
+    while (isCurrent()) {
+      try {
+        const response = await fetch("/api/v1/account/library/crdt/events", {
+          headers: {
+            Accept: "text/event-stream",
+            Authorization: `Bearer ${token}`,
+            "x-folinel-sync-version": "1",
+            "x-folinel-sync-client": clientId(),
+          },
+          credentials: "omit",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!isCurrent() || !response.ok || !response.body) {
+          await response.body?.cancel();
+          if (
+            !isCurrent() ||
+            [400, 401, 403, 404, 405, 410, 501].includes(response.status)
+          )
+            return;
+        } else {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let event = "";
+          let skipLeadingLf = false;
+          try {
+            while (isCurrent()) {
+              const chunk = await reader.read();
+              if (!isCurrent() || chunk.done) break;
+              let text = decoder.decode(chunk.value, { stream: true });
+              if (text.length && skipLeadingLf) {
+                if (text.startsWith("\n")) text = text.slice(1);
+                skipLeadingLf = false;
+              }
+              buffer += text;
+              let separator: RegExpExecArray | null;
+              while ((separator = /\r\n|\r|\n/.exec(buffer))) {
+                skipLeadingLf =
+                  separator[0] === "\r" &&
+                  separator.index === buffer.length - 1;
+                const line = buffer.slice(0, separator.index);
+                buffer = buffer.slice(separator.index + separator[0].length);
+                if (!line) {
+                  if (event === "update" && isCurrent()) onUpdate();
+                  event = "";
+                } else {
+                  const colon = line.indexOf(":");
+                  const field = colon < 0 ? line : line.slice(0, colon);
+                  const value =
+                    colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+                  if (field === "event") event = value;
+                }
+              }
+              if (buffer.length > 65_536) throw new Error("Invalid SSE line");
+            }
+          } finally {
+            try {
+              await reader.cancel();
+            } finally {
+              reader.releaseLock();
+            }
+          }
+        }
+      } catch {
+        // Temporary failures retry after a delay; cancellation exits the loop.
+      }
+      if (isCurrent()) await wait(1500);
+    }
+  };
+
+  void run();
+  return () => {
+    active = false;
+    controller.abort();
+  };
 }
