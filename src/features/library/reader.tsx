@@ -27,6 +27,7 @@ import {
   RotateCcw,
   Star,
   Sun,
+  Tag,
   Type,
   X,
 } from "lucide-react";
@@ -76,7 +77,7 @@ import * as m from "../../paraglide/messages.js";
 type ReaderFontFamily = "sans" | "serif" | "mono";
 type ReaderLineHeight = "compact" | "standard" | "relaxed";
 type ReaderWidth = "narrow" | "standard" | "wide";
-type ReaderToolbarMenu = "organize" | "appearance" | "more" | null;
+type ReaderToolbarMenu = "folder" | "tags" | "appearance" | "more" | null;
 
 interface ReaderAppearance {
   font: ReaderFontFamily;
@@ -425,6 +426,7 @@ export function LibraryReader({
   const [scrollProgress, setScrollProgress] = useState(() =>
     Math.max(0, Math.min(1, article.position?.progress ?? 0)),
   );
+  const [titleReveal, setTitleReveal] = useState(0);
   const [selection, setSelection] = useState<{
     quote: string;
     anchors: Anchor[];
@@ -516,9 +518,13 @@ export function LibraryReader({
         scroll.scrollTop = saved * (scroll.scrollHeight - scroll.clientHeight);
       restored.current = true;
     }
+    const computeReveal = (top: number) =>
+      Math.max(0, Math.min(1, (top - 32) / 104));
+    setTitleReveal(computeReveal(scroll.scrollTop));
     const token = getSessionToken();
     let timer: number | undefined;
     const onScroll = () => {
+      setTitleReveal(computeReveal(scroll.scrollTop));
       const progress =
         scroll.scrollHeight <= scroll.clientHeight
           ? 1
@@ -738,9 +744,9 @@ export function LibraryReader({
             <ArrowLeft size={17} aria-hidden="true" />
           </button>
           {onSelectArticle && (
-            <div className="reader-nav-group" role="group">
+            <>
               <button
-                className="icon-button reader-nav-btn"
+                className="icon-button"
                 type="button"
                 disabled={!prevArticle}
                 onClick={() => {
@@ -758,7 +764,7 @@ export function LibraryReader({
                 <ChevronUp size={16} aria-hidden="true" />
               </button>
               <button
-                className="icon-button reader-nav-btn"
+                className="icon-button"
                 type="button"
                 disabled={!nextArticle}
                 onClick={() => {
@@ -775,11 +781,19 @@ export function LibraryReader({
               >
                 <ChevronDown size={16} aria-hidden="true" />
               </button>
-            </div>
+            </>
           )}
         </div>
 
-        <div className="reader-toolbar-title">
+        <div
+          className="reader-toolbar-title"
+          aria-hidden={titleReveal < 0.05}
+          style={{
+            opacity: titleReveal,
+            transform: `translateY(${((1 - titleReveal) * 6).toFixed(2)}px)`,
+            pointerEvents: titleReveal > 0.05 ? "auto" : "none",
+          }}
+        >
           <strong>{article.entry.title || m.library_untitled()}</strong>
           {hostname && <span>{hostname}</span>}
         </div>
@@ -787,24 +801,24 @@ export function LibraryReader({
         <div className="reader-toolbar-actions">
           <div className="reader-popover-anchor" data-reader-popover-root>
             <button
-              className={`icon-button ${openMenu === "organize" ? "is-active" : ""}`}
+              className={`icon-button ${openMenu === "folder" ? "is-active" : ""}`}
               type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === "organize"}
-              onClick={() => toggleToolbarMenu("organize")}
-              title={m.reader_organize()}
-              aria-label={m.reader_organize()}
+              aria-haspopup="dialog"
+              aria-expanded={openMenu === "folder"}
+              onClick={() => toggleToolbarMenu("folder")}
+              title={m.reader_organize_folder()}
+              aria-label={m.reader_organize_folder()}
             >
               <FolderInput size={16} aria-hidden="true" />
-              {(folders.length > 0 || tags.length > 0) && (
+              {folders.length > 0 && (
                 <span className="reader-action-dot" aria-hidden="true" />
               )}
             </button>
-            {openMenu === "organize" && (
+            {openMenu === "folder" && (
               <div
                 className="reader-popover reader-popover-organize"
                 role="dialog"
-                aria-label={m.reader_organize()}
+                aria-label={m.reader_organize_folder()}
               >
                 <div className="reader-popover-section">
                   <div className="reader-popover-heading">
@@ -871,9 +885,31 @@ export function LibraryReader({
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+          </div>
 
-                <div className="reader-popover-divider" aria-hidden="true" />
-
+          <div className="reader-popover-anchor" data-reader-popover-root>
+            <button
+              className={`icon-button ${openMenu === "tags" ? "is-active" : ""}`}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openMenu === "tags"}
+              onClick={() => toggleToolbarMenu("tags")}
+              title={m.reader_organize_tags()}
+              aria-label={m.reader_organize_tags()}
+            >
+              <Tag size={16} aria-hidden="true" />
+              {tags.length > 0 && (
+                <span className="reader-action-dot" aria-hidden="true" />
+              )}
+            </button>
+            {openMenu === "tags" && (
+              <div
+                className="reader-popover reader-popover-organize"
+                role="dialog"
+                aria-label={m.reader_organize_tags()}
+              >
                 <div className="reader-popover-section">
                   <div className="reader-popover-heading">
                     {m.reader_organize_tags()}
@@ -1209,15 +1245,33 @@ export function LibraryReader({
                   type="button"
                   role="menuitem"
                   className="reader-menu-item"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setDraft(article.note?.body ?? "");
-                    setComposer("article");
-                  }}
+                  onClick={() => setOpenMenu("folder")}
                 >
-                  <FileText size={15} aria-hidden="true" />
-                  <span>{m.reader_article_note()}</span>
+                  <FolderInput size={15} aria-hidden="true" />
+                  <span className="reader-menu-item-label">
+                    {m.reader_organize_folder()}
+                  </span>
+                  {folders[0] && (
+                    <span className="reader-menu-item-meta">
+                      {folders[0].name}
+                    </span>
+                  )}
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-menu-item"
+                  onClick={() => setOpenMenu("tags")}
+                >
+                  <Tag size={15} aria-hidden="true" />
+                  <span className="reader-menu-item-label">
+                    {m.reader_organize_tags()}
+                  </span>
+                  {tags.length > 0 && (
+                    <span className="reader-menu-item-meta">{tags.length}</span>
+                  )}
+                </button>
+                <div className="reader-popover-divider" aria-hidden="true" />
                 <button
                   type="button"
                   role="menuitem"
@@ -1412,15 +1466,6 @@ export function LibraryReader({
               headings={headings}
               onClose={() => setPanel(null)}
               onCopyLink={() => void copyOriginalUrl()}
-              onOpenOrganize={() => {
-                if (
-                  typeof window !== "undefined" &&
-                  window.innerWidth <= 1024
-                ) {
-                  setPanel(null);
-                }
-                setOpenMenu("organize");
-              }}
               onLocate={(index) => {
                 contentRef.current
                   ?.querySelector(`[data-reader-block="${index}"]`)
@@ -1508,7 +1553,6 @@ function ReaderPanel({
   headings,
   onClose,
   onCopyLink,
-  onOpenOrganize,
   onLocate,
   onArticleNote,
   onEditThought,
@@ -1530,7 +1574,6 @@ function ReaderPanel({
   headings: Array<{ level: number; title: string; index: number }>;
   onClose: () => void;
   onCopyLink: () => void;
-  onOpenOrganize: () => void;
   onLocate: (index: number) => void;
   onArticleNote: () => void;
   onEditThought: (mark: Mark) => void;
@@ -1729,18 +1772,9 @@ function ReaderPanel({
           </section>
 
           <section className="reader-info-section">
-            <div className="reader-info-section-head">
-              <h3 className="reader-info-section-title">
-                {m.reader_organize()}
-              </h3>
-              <button
-                type="button"
-                className="reader-info-inline-action"
-                onClick={onOpenOrganize}
-              >
-                {m.reader_info_manage_taxonomy()}
-              </button>
-            </div>
+            <h3 className="reader-info-section-title">
+              {m.reader_organize()}
+            </h3>
             {folders.length > 0 || tags.length > 0 ? (
               <div className="reader-taxonomy">
                 {folders.map((item) => (

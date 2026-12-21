@@ -15,7 +15,6 @@ import {
   Inbox,
   Library as LibraryIcon,
   List as ListIcon,
-  MoreHorizontal,
   PanelLeft,
   PanelLeftClose,
   Pencil,
@@ -34,8 +33,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type TouchEvent as ReactTouchEvent,
 } from "react";
 import { BrandLogo } from "../components/BrandLogo";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
@@ -56,6 +56,7 @@ import {
 import { LibraryItemCard } from "../features/library/LibraryItemCard";
 import {
   buildLibraryIndex,
+  computeMasonryColumnCount,
   descendantFolderIds,
   distributeMasonryColumns,
   estimateCardWeight,
@@ -110,23 +111,65 @@ function readStoredViewMode(): LibraryViewMode {
     return "grid";
   }
 }
-
-function useIsNarrowViewport(): boolean {
-  const [narrow, setNarrow] = useState(false);
+function useMasonryColumnCount(): [
+  (node: HTMLElement | null) => void,
+  number,
+] {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [columns, setColumns] = useState(2);
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function")
-      return;
-    const media = window.matchMedia("(max-width: 560px)");
-    const update = () => setNarrow(media.matches);
-    update();
-    if (typeof media.addEventListener === "function") {
-      media.addEventListener("change", update);
-      return () => media.removeEventListener("change", update);
+    if (typeof window === "undefined" || !element) return;
+
+    const measure = (explicitWidth?: number) => {
+      let width = explicitWidth;
+      if (width == null) {
+        const style = window.getComputedStyle(element);
+        const padX =
+          (parseFloat(style.paddingLeft) || 0) +
+          (parseFloat(style.paddingRight) || 0);
+        width = Math.max(0, element.clientWidth - padX);
+      }
+      const next = computeMasonryColumnCount(width);
+      setColumns((current) => (current === next ? current : next));
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          measure(entry.contentRect.width);
+        } else {
+          measure();
+        }
+      });
+      observer.observe(element);
+      return () => observer.disconnect();
     }
-    media.addListener(update);
-    return () => media.removeListener(update);
+
+    const onResize = () => measure();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [element]);
+  return [setElement, columns];
+}
+
+function useOnlineStatus(): boolean {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setOnline(navigator.onLine !== false);
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, []);
-  return narrow;
+  return online;
 }
 function LibraryRoute() {
   const token = useSessionToken();
@@ -149,8 +192,6 @@ function LibraryPage({ token }: { token: string | null }) {
   const [tag, setTag] = useState<string>();
   const [foldersOpen, setFoldersOpen] = useState(true);
   const [tagsOpen, setTagsOpen] = useState(true);
-  const [manageFolders, setManageFolders] = useState(false);
-  const [manageTags, setManageTags] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
@@ -165,7 +206,11 @@ function LibraryPage({ token }: { token: string | null }) {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
-  const isNarrow = useIsNarrowViewport();
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const [setContentWrapEl, masonryColumnCount] = useMasonryColumnCount();
+  const isOnline = useOnlineStatus();
   useEffect(() => {
     setViewMode(readStoredViewMode());
   }, []);
@@ -195,6 +240,20 @@ function LibraryPage({ token }: { token: string | null }) {
     if (!token) return;
     return watchLibraryEvents(refresh);
   }, [refresh, token]);
+
+  useEffect(() => {
+    if (!token || typeof window === "undefined") return;
+    const handleOnline = () => refresh();
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [refresh, token]);
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -304,10 +363,10 @@ function LibraryPage({ token }: { token: string | null }) {
     () =>
       distributeMasonryColumns(
         articles,
-        isNarrow ? 1 : 2,
+        masonryColumnCount,
         estimateCardWeight,
       ),
-    [articles, isNarrow],
+    [articles, masonryColumnCount],
   );
 
   const { prevArticle, nextArticle } = useMemo(() => {
@@ -374,30 +433,81 @@ function LibraryPage({ token }: { token: string | null }) {
     [refresh, taxonomyBusy],
   );
 
-  const toggleItemMenu = useCallback(
-    (
-      event: MouseEvent<HTMLElement>,
-      kind: "folder" | "tag",
-      id: string,
-      forceOpen = false,
-    ) => {
-      event.stopPropagation();
-      const rect = event.currentTarget.getBoundingClientRect();
+  const openItemMenu = useCallback(
+    (element: HTMLElement, kind: "folder" | "tag", id: string) => {
+      const rect = element.getBoundingClientRect();
       const openUp = rect.bottom > window.innerHeight - 200;
       const alignLeft = kind === "tag" && rect.right < 185;
-      setOpenMenu((current) => {
-        if (
-          !forceOpen &&
-          current &&
-          current.kind === kind &&
-          current.id === id
-        ) {
-          return null;
-        }
-        return { kind, id, openUp, alignLeft };
-      });
+      setOpenMenu({ kind, id, openUp, alignLeft });
     },
     [],
+  );
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }, []);
+
+  const startLongPress = useCallback(
+    (
+      event: ReactTouchEvent<HTMLElement>,
+      kind: "folder" | "tag",
+      id: string,
+    ) => {
+      if (event.touches.length !== 1) {
+        cancelLongPress();
+        return;
+      }
+      const touch = event.touches[0]!;
+      const target = event.currentTarget;
+      cancelLongPress();
+      longPressTriggeredRef.current = false;
+      longPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        longPressOriginRef.current = null;
+        longPressTriggeredRef.current = true;
+        openItemMenu(target, kind, id);
+        try {
+          navigator.vibrate?.(10);
+        } catch {
+          // ignore unsupported vibration errors
+        }
+      }, 450);
+    },
+    [cancelLongPress, openItemMenu],
+  );
+
+  const moveLongPress = useCallback(
+    (event: ReactTouchEvent<HTMLElement>) => {
+      const origin = longPressOriginRef.current;
+      const touch = event.touches[0];
+      if (!origin || !touch) return;
+      if (
+        Math.abs(touch.clientX - origin.x) > 10 ||
+        Math.abs(touch.clientY - origin.y) > 10
+      ) {
+        cancelLongPress();
+      }
+    },
+    [cancelLongPress],
+  );
+
+  const handleTaxonomyKeyDown = useCallback(
+    (
+      event: ReactKeyboardEvent<HTMLElement>,
+      kind: "folder" | "tag",
+      id: string,
+    ) => {
+      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        event.preventDefault();
+        openItemMenu(event.currentTarget, kind, id);
+      }
+    },
+    [openItemMenu],
   );
   const handleSidebarToggleClose = useCallback(() => {
     setOpenMenu(null);
@@ -528,6 +638,21 @@ function LibraryPage({ token }: { token: string | null }) {
   );
 
   const accountInitial = (email?.trim()[0] ?? "L").toUpperCase();
+  const syncStatus: "synced" | "syncing" | "offline" | "error" = !isOnline
+    ? "offline"
+    : library.isFetching || mutatingId !== null || taxonomyBusy
+      ? "syncing"
+      : library.isError || actionError != null || taxonomyError != null
+        ? "error"
+        : "synced";
+  const syncLabel =
+    syncStatus === "offline"
+      ? m.library_sync_offline()
+      : syncStatus === "syncing"
+        ? m.library_sync_syncing()
+        : syncStatus === "error"
+          ? m.library_sync_error()
+          : m.library_sync_synced();
 
   return (
     <div className="library-shell">
@@ -611,12 +736,7 @@ function LibraryPage({ token }: { token: string | null }) {
                 type="button"
                 className="library-section-toggle"
                 aria-expanded={foldersOpen}
-                onClick={() => {
-                  setFoldersOpen((open) => {
-                    if (open) setManageFolders(false);
-                    return !open;
-                  });
-                }}
+                onClick={() => setFoldersOpen((open) => !open)}
               >
                 <span className="library-section-toggle-left">
                   {foldersOpen ? (
@@ -627,27 +747,6 @@ function LibraryPage({ token }: { token: string | null }) {
                   <span>{m.library_folders()}</span>
                 </span>
               </button>
-              {foldersOpen && index.folders.length > 0 && (
-                <button
-                  type="button"
-                  className={`library-section-manage ${manageFolders ? "is-active" : ""}`}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setManageFolders((value) => !value);
-                  }}
-                  aria-pressed={manageFolders}
-                  title={manageFolders ? m.library_done() : m.library_manage()}
-                  aria-label={
-                    manageFolders ? m.library_done() : m.library_manage()
-                  }
-                >
-                  {manageFolders ? (
-                    <Check size={13} aria-hidden="true" />
-                  ) : (
-                    <Pencil size={12} aria-hidden="true" />
-                  )}
-                </button>
-              )}
               <button
                 type="button"
                 className="library-section-add"
@@ -671,12 +770,23 @@ function LibraryPage({ token }: { token: string | null }) {
                     return (
                       <div
                         key={item.id}
-                        className={`library-folder-row ${isActive ? "is-active" : ""} ${manageFolders ? "is-managing" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        className={`library-folder-row ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
                         data-taxonomy-menu-root=""
                         onContextMenu={(event) => {
                           event.preventDefault();
-                          toggleItemMenu(event, "folder", item.id, true);
+                          event.stopPropagation();
+                          cancelLongPress();
+                          openItemMenu(event.currentTarget, "folder", item.id);
                         }}
+                        onTouchStart={(event) =>
+                          startLongPress(event, "folder", item.id)
+                        }
+                        onTouchMove={moveLongPress}
+                        onTouchEnd={cancelLongPress}
+                        onTouchCancel={cancelLongPress}
+                        onKeyDown={(event) =>
+                          handleTaxonomyKeyDown(event, "folder", item.id)
+                        }
                       >
                         <button
                           className="library-folder-select"
@@ -688,6 +798,10 @@ function LibraryPage({ token }: { token: string | null }) {
                               : undefined
                           }
                           onClick={() => {
+                            if (longPressTriggeredRef.current) {
+                              longPressTriggeredRef.current = false;
+                              return;
+                            }
                             setFolder(isActive ? undefined : item.id);
                             setMobileDrawerOpen(false);
                           }}
@@ -712,18 +826,6 @@ function LibraryPage({ token }: { token: string | null }) {
                             )}
                           </span>
                           <span className="library-nav-label">{item.name}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="library-item-more"
-                          aria-haspopup="menu"
-                          aria-expanded={menuOpen}
-                          aria-label={m.library_more_actions()}
-                          onClick={(event) =>
-                            toggleItemMenu(event, "folder", item.id)
-                          }
-                        >
-                          <MoreHorizontal size={14} aria-hidden="true" />
                         </button>
                         {menuOpen && (
                           <div
@@ -790,12 +892,7 @@ function LibraryPage({ token }: { token: string | null }) {
                 type="button"
                 className="library-section-toggle"
                 aria-expanded={tagsOpen}
-                onClick={() => {
-                  setTagsOpen((open) => {
-                    if (open) setManageTags(false);
-                    return !open;
-                  });
-                }}
+                onClick={() => setTagsOpen((open) => !open)}
               >
                 <span className="library-section-toggle-left">
                   {tagsOpen ? (
@@ -806,27 +903,6 @@ function LibraryPage({ token }: { token: string | null }) {
                   <span>{m.library_tags()}</span>
                 </span>
               </button>
-              {tagsOpen && index.tags.length > 0 && (
-                <button
-                  type="button"
-                  className={`library-section-manage ${manageTags ? "is-active" : ""}`}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setManageTags((value) => !value);
-                  }}
-                  aria-pressed={manageTags}
-                  title={manageTags ? m.library_done() : m.library_manage()}
-                  aria-label={
-                    manageTags ? m.library_done() : m.library_manage()
-                  }
-                >
-                  {manageTags ? (
-                    <Check size={13} aria-hidden="true" />
-                  ) : (
-                    <Pencil size={12} aria-hidden="true" />
-                  )}
-                </button>
-              )}
               <button
                 type="button"
                 className="library-section-add"
@@ -845,22 +921,36 @@ function LibraryPage({ token }: { token: string | null }) {
                     const isActive = activeTag?.id === item.id;
                     const menuOpen =
                       openMenu?.kind === "tag" && openMenu.id === item.id;
-                    const showTagMore = manageTags || menuOpen;
                     return (
                       <div
                         key={item.id}
-                        className={`library-tag-item ${isActive ? "is-active" : ""} ${showTagMore ? "is-managing" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        className={`library-tag-item ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
                         data-taxonomy-menu-root=""
                         onContextMenu={(event) => {
                           event.preventDefault();
-                          toggleItemMenu(event, "tag", item.id, true);
+                          event.stopPropagation();
+                          cancelLongPress();
+                          openItemMenu(event.currentTarget, "tag", item.id);
                         }}
+                        onTouchStart={(event) =>
+                          startLongPress(event, "tag", item.id)
+                        }
+                        onTouchMove={moveLongPress}
+                        onTouchEnd={cancelLongPress}
+                        onTouchCancel={cancelLongPress}
+                        onKeyDown={(event) =>
+                          handleTaxonomyKeyDown(event, "tag", item.id)
+                        }
                       >
                         <button
                           type="button"
                           className="library-tag-pill-select"
                           aria-pressed={isActive}
                           onClick={() => {
+                            if (longPressTriggeredRef.current) {
+                              longPressTriggeredRef.current = false;
+                              return;
+                            }
                             setTag(isActive ? undefined : item.id);
                             setMobileDrawerOpen(false);
                           }}
@@ -877,20 +967,6 @@ function LibraryPage({ token }: { token: string | null }) {
                           />
                           <span className="library-tag-name">{item.name}</span>
                         </button>
-                        {showTagMore && (
-                          <button
-                            type="button"
-                            className="library-tag-more"
-                            aria-haspopup="menu"
-                            aria-expanded={menuOpen}
-                            aria-label={m.library_more_actions()}
-                            onClick={(event) =>
-                              toggleItemMenu(event, "tag", item.id)
-                            }
-                          >
-                            <MoreHorizontal size={12} aria-hidden="true" />
-                          </button>
-                        )}
                         {menuOpen && (
                           <div
                             className={`library-item-menu ${openMenu.openUp ? "is-up" : ""} ${openMenu.alignLeft ? "is-align-left" : ""}`}
@@ -939,15 +1015,31 @@ function LibraryPage({ token }: { token: string | null }) {
         </nav>
 
         <div className="library-sidebar-foot">
-          <Link to="/account" className="library-account-card">
-            <span className="library-account-avatar" aria-hidden="true">
-              {email ? accountInitial : <UserRound size={13} />}
-            </span>
-            <span className="library-account-copy">
-              <strong>{m.nav_account()}</strong>
-              {email && <small>{email}</small>}
-            </span>
-          </Link>
+          <div className="library-account-row">
+            <Link
+              to="/account"
+              className="library-account-card"
+              title={email ?? m.nav_account()}
+            >
+              <span className="library-account-avatar" aria-hidden="true">
+                {email ? accountInitial : <UserRound size={13} />}
+              </span>
+              <span className="library-account-email">
+                {email ?? m.nav_account()}
+              </span>
+            </Link>
+            <button
+              type="button"
+              className={`library-sync-pill is-${syncStatus}`}
+              onClick={refresh}
+              disabled={syncStatus === "syncing"}
+              title={m.library_refresh()}
+              aria-label={`${syncLabel} · ${m.library_refresh()}`}
+            >
+              <span className="library-sync-dot" aria-hidden="true" />
+              <span>{syncLabel}</span>
+            </button>
+          </div>
           <div className="library-sidebar-tools">
             <ThemeToggle />
             <LanguageSwitcher placement="up" />
@@ -1328,7 +1420,7 @@ function LibraryPage({ token }: { token: string | null }) {
           </div>
         )}
 
-        <section className="library-content-wrap">
+        <section className="library-content-wrap" ref={setContentWrapEl}>
           {articles.length > 0 ? (
             viewMode === "grid" ? (
               <div className="library-masonry">

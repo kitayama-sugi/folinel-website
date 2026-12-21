@@ -6,6 +6,7 @@ import type {
 import {
   articleHostname,
   buildLibraryIndex,
+  computeMasonryColumnCount,
   descendantFolderIds,
   distributeMasonryColumns,
   domainToneIndex,
@@ -380,5 +381,15 @@ describe("word count & masonry distribution", () => {
       "tall",
       "compact-a",
     ]);
+  });
+
+  it("uses at least 2 masonry columns on mobile and scales up with width", () => {
+    expect(computeMasonryColumnCount(0)).toBe(2);
+    expect(computeMasonryColumnCount(360)).toBe(2);
+    expect(computeMasonryColumnCount(640)).toBe(2);
+    expect(computeMasonryColumnCount(960)).toBe(3);
+    expect(computeMasonryColumnCount(1280)).toBe(4);
+    expect(computeMasonryColumnCount(1600)).toBe(5);
+    expect(computeMasonryColumnCount(3000)).toBe(6);
   });
 });

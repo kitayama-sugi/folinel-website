@@ -431,3 +431,14 @@ export function distributeMasonryColumns<T>(
   }
   return columns;
 }
+
+export function computeMasonryColumnCount(
+  containerWidth: number,
+  minColumnWidth = 285,
+  gap = 20,
+  maxColumns = 6,
+): number {
+  if (!Number.isFinite(containerWidth) || containerWidth <= 0) return 2;
+  const computed = Math.floor((containerWidth + gap) / (minColumnWidth + gap));
+  return Math.max(2, Math.min(maxColumns, computed));
+}
