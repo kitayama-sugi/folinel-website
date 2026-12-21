@@ -7,8 +7,11 @@ import {
   articleHostname,
   buildLibraryIndex,
   descendantFolderIds,
+  distributeMasonryColumns,
   domainToneIndex,
+  estimateCardWeight,
   estimateReadingMinutes,
+  estimateWordCount,
   filterArticles,
   sanitizeColor,
 } from "../src/features/library/model";
@@ -328,6 +331,54 @@ describe("descendantFolderIds", () => {
     expect([...descendantFolderIds(folders, "cyc-a")].sort()).toEqual([
       "cyc-a",
       "cyc-b",
+    ]);
+  });
+});
+
+describe("word count & masonry distribution", () => {
+  it("estimates word counts for CJK, Latin, and mixed markdown while stripping code blocks", () => {
+    expect(estimateWordCount("")).toBe(0);
+    expect(estimateWordCount("# Heading\n\nHello **world** from [Lateron](https://example.com)")).toBe(5);
+    expect(estimateWordCount("这是一段中文测试文本")).toBe(10);
+    expect(
+      estimateWordCount("中文 and English ```const x = 1; const y = 2;```"),
+    ).toBe(4);
+  });
+
+  it("weights cover cards heavier than short text-only cards and balances masonry columns", () => {
+    const tall = makeArticle("tall", {
+      title: "Visual Essay With Cover",
+      cover_url: "https://example.com/cover.jpg",
+      summary: "A".repeat(180),
+    });
+    const compactA = makeArticle("compact-a", { title: "Short A", summary: "" });
+    const compactB = makeArticle("compact-b", { title: "Short B", summary: "" });
+    const compactC = makeArticle("compact-c", { title: "Short C", summary: "" });
+
+    expect(estimateCardWeight(tall)).toBeGreaterThan(
+      estimateCardWeight(compactA),
+    );
+
+    const cols = distributeMasonryColumns(
+      [tall, compactA, compactB, compactC],
+      2,
+      estimateCardWeight,
+    );
+    expect(cols).toHaveLength(2);
+    expect(cols[0]?.[0]?.entry.id).toBe("tall");
+    expect(cols[1]?.length).toBeGreaterThanOrEqual(2);
+    expect(cols.flat().map((item) => item.entry.id).sort()).toEqual([
+      "compact-a",
+      "compact-b",
+      "compact-c",
+      "tall",
+    ]);
+
+    const singleCol = distributeMasonryColumns([tall, compactA], 1, estimateCardWeight);
+    expect(singleCol).toHaveLength(1);
+    expect(singleCol[0]?.map((item) => item.entry.id)).toEqual([
+      "tall",
+      "compact-a",
     ]);
   });
 });

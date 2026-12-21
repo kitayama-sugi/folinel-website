@@ -355,6 +355,14 @@ export function setEntryFlag(
   return writeLibraryOperation(entry, { type: "flag", field, value });
 }
 
+export function setEntryFolder(entry: string, folderId: string | null) {
+  return writeLibraryOperation(entry, { type: "folder", folder: folderId });
+}
+
+export function setEntryTag(entry: string, tagId: string, enabled: boolean) {
+  return writeLibraryOperation(entry, { type: "tag", tag: tagId, enabled });
+}
+
 export function saveReadingPosition(
   entry: string,
   block: number,

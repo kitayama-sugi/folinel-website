@@ -4,14 +4,15 @@ import {
   Archive,
   ArrowUpDown,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronRight,
+  Columns2,
   Folder,
   FolderOpen,
   FolderPlus,
   Hash,
   Inbox,
-  LayoutGrid,
   Library as LibraryIcon,
   List as ListIcon,
   MoreHorizontal,
@@ -21,6 +22,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Star,
   Trash2,
   UserRound,
@@ -55,6 +57,8 @@ import { LibraryItemCard } from "../features/library/LibraryItemCard";
 import {
   buildLibraryIndex,
   descendantFolderIds,
+  distributeMasonryColumns,
+  estimateCardWeight,
   filterArticles,
   type LibraryFilter,
   type LibrarySort,
@@ -107,6 +111,23 @@ function readStoredViewMode(): LibraryViewMode {
   }
 }
 
+function useIsNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+      return;
+    const media = window.matchMedia("(max-width: 560px)");
+    const update = () => setNarrow(media.matches);
+    update();
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", update);
+      return () => media.removeEventListener("change", update);
+    }
+    media.addListener(update);
+    return () => media.removeListener(update);
+  }, []);
+  return narrow;
+}
 function LibraryRoute() {
   const token = useSessionToken();
   return <LibraryPage key={token ?? ""} token={token} />;
@@ -128,6 +149,10 @@ function LibraryPage({ token }: { token: string | null }) {
   const [tag, setTag] = useState<string>();
   const [foldersOpen, setFoldersOpen] = useState(true);
   const [tagsOpen, setTagsOpen] = useState(true);
+  const [manageFolders, setManageFolders] = useState(false);
+  const [manageTags, setManageTags] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>();
 
@@ -139,7 +164,8 @@ function LibraryPage({ token }: { token: string | null }) {
   const [taxonomyError, setTaxonomyError] = useState<unknown>();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+  const isNarrow = useIsNarrowViewport();
   useEffect(() => {
     setViewMode(readStoredViewMode());
   }, []);
@@ -187,6 +213,30 @@ function LibraryPage({ token }: { token: string | null }) {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [openMenu]);
+
+  useEffect(() => {
+    if (!mobileFilterOpen) return;
+    const handlePointerDown = (event: globalThis.MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-mobile-filter-root]")) return;
+      setMobileFilterOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileFilterOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileFilterOpen]);
+
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      mobileSearchInputRef.current?.focus();
+    }
+  }, [mobileSearchOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -250,6 +300,34 @@ function LibraryPage({ token }: { token: string | null }) {
     ],
   );
 
+  const masonryColumns = useMemo(
+    () =>
+      distributeMasonryColumns(
+        articles,
+        isNarrow ? 1 : 2,
+        estimateCardWeight,
+      ),
+    [articles, isNarrow],
+  );
+
+  const { prevArticle, nextArticle } = useMemo(() => {
+    if (!selected) return { prevArticle: undefined, nextArticle: undefined };
+    const list = articles.some((item) => item.entry.id === selected.entry.id)
+      ? articles
+      : (library.data?.articles ?? []);
+    const idx = list.findIndex((item) => item.entry.id === selected.entry.id);
+    if (idx < 0) return { prevArticle: undefined, nextArticle: undefined };
+    const prev = idx > 0 ? list[idx - 1] : undefined;
+    const next = idx < list.length - 1 ? list[idx + 1] : undefined;
+    return {
+      prevArticle: prev
+        ? { id: prev.entry.id, title: prev.entry.title || m.library_untitled() }
+        : undefined,
+      nextArticle: next
+        ? { id: next.entry.id, title: next.entry.title || m.library_untitled() }
+        : undefined,
+    };
+  }, [articles, library.data?.articles, selected]);
   const handleToggleFlag = useCallback(
     async (
       entryId: string,
@@ -298,22 +376,29 @@ function LibraryPage({ token }: { token: string | null }) {
 
   const toggleItemMenu = useCallback(
     (
-      event: MouseEvent<HTMLButtonElement>,
+      event: MouseEvent<HTMLElement>,
       kind: "folder" | "tag",
       id: string,
+      forceOpen = false,
     ) => {
       event.stopPropagation();
       const rect = event.currentTarget.getBoundingClientRect();
       const openUp = rect.bottom > window.innerHeight - 200;
       const alignLeft = kind === "tag" && rect.right < 185;
       setOpenMenu((current) => {
-        if (current && current.kind === kind && current.id === id) return null;
+        if (
+          !forceOpen &&
+          current &&
+          current.kind === kind &&
+          current.id === id
+        ) {
+          return null;
+        }
         return { kind, id, openUp, alignLeft };
       });
     },
     [],
   );
-
   const handleSidebarToggleClose = useCallback(() => {
     setOpenMenu(null);
     if (mobileDrawerOpen) {
@@ -408,6 +493,13 @@ function LibraryPage({ token }: { token: string | null }) {
         article={selected}
         folders={index.articleFolders.get(selected.entry.id) ?? []}
         tags={index.articleTags.get(selected.entry.id) ?? []}
+        allFolders={index.folders}
+        allTags={index.tags}
+        prevArticle={prevArticle}
+        nextArticle={nextArticle}
+        onSelectArticle={(entryId) =>
+          void navigate({ to: "/library", search: { read: entryId } })
+        }
         onBack={() =>
           void navigate({ to: "/library", search: { read: undefined } })
         }
@@ -519,7 +611,12 @@ function LibraryPage({ token }: { token: string | null }) {
                 type="button"
                 className="library-section-toggle"
                 aria-expanded={foldersOpen}
-                onClick={() => setFoldersOpen((open) => !open)}
+                onClick={() => {
+                  setFoldersOpen((open) => {
+                    if (open) setManageFolders(false);
+                    return !open;
+                  });
+                }}
               >
                 <span className="library-section-toggle-left">
                   {foldersOpen ? (
@@ -529,10 +626,28 @@ function LibraryPage({ token }: { token: string | null }) {
                   )}
                   <span>{m.library_folders()}</span>
                 </span>
-                <span className="library-section-count">
-                  {index.folders.length}
-                </span>
               </button>
+              {foldersOpen && index.folders.length > 0 && (
+                <button
+                  type="button"
+                  className={`library-section-manage ${manageFolders ? "is-active" : ""}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setManageFolders((value) => !value);
+                  }}
+                  aria-pressed={manageFolders}
+                  title={manageFolders ? m.library_done() : m.library_manage()}
+                  aria-label={
+                    manageFolders ? m.library_done() : m.library_manage()
+                  }
+                >
+                  {manageFolders ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Pencil size={12} aria-hidden="true" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="library-section-add"
@@ -556,8 +671,12 @@ function LibraryPage({ token }: { token: string | null }) {
                     return (
                       <div
                         key={item.id}
-                        className={`library-folder-row ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        className={`library-folder-row ${isActive ? "is-active" : ""} ${manageFolders ? "is-managing" : ""} ${menuOpen ? "has-menu-open" : ""}`}
                         data-taxonomy-menu-root=""
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          toggleItemMenu(event, "folder", item.id, true);
+                        }}
                       >
                         <button
                           className="library-folder-select"
@@ -593,9 +712,6 @@ function LibraryPage({ token }: { token: string | null }) {
                             )}
                           </span>
                           <span className="library-nav-label">{item.name}</span>
-                          <span className="library-nav-count">
-                            {item.count}
-                          </span>
                         </button>
                         <button
                           type="button"
@@ -674,7 +790,12 @@ function LibraryPage({ token }: { token: string | null }) {
                 type="button"
                 className="library-section-toggle"
                 aria-expanded={tagsOpen}
-                onClick={() => setTagsOpen((open) => !open)}
+                onClick={() => {
+                  setTagsOpen((open) => {
+                    if (open) setManageTags(false);
+                    return !open;
+                  });
+                }}
               >
                 <span className="library-section-toggle-left">
                   {tagsOpen ? (
@@ -684,10 +805,28 @@ function LibraryPage({ token }: { token: string | null }) {
                   )}
                   <span>{m.library_tags()}</span>
                 </span>
-                <span className="library-section-count">
-                  {index.tags.length}
-                </span>
               </button>
+              {tagsOpen && index.tags.length > 0 && (
+                <button
+                  type="button"
+                  className={`library-section-manage ${manageTags ? "is-active" : ""}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setManageTags((value) => !value);
+                  }}
+                  aria-pressed={manageTags}
+                  title={manageTags ? m.library_done() : m.library_manage()}
+                  aria-label={
+                    manageTags ? m.library_done() : m.library_manage()
+                  }
+                >
+                  {manageTags ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Pencil size={12} aria-hidden="true" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="library-section-add"
@@ -706,11 +845,16 @@ function LibraryPage({ token }: { token: string | null }) {
                     const isActive = activeTag?.id === item.id;
                     const menuOpen =
                       openMenu?.kind === "tag" && openMenu.id === item.id;
+                    const showTagMore = manageTags || menuOpen;
                     return (
                       <div
                         key={item.id}
-                        className={`library-tag-item ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        className={`library-tag-item ${isActive ? "is-active" : ""} ${showTagMore ? "is-managing" : ""} ${menuOpen ? "has-menu-open" : ""}`}
                         data-taxonomy-menu-root=""
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          toggleItemMenu(event, "tag", item.id, true);
+                        }}
                       >
                         <button
                           type="button"
@@ -732,22 +876,21 @@ function LibraryPage({ token }: { token: string | null }) {
                             aria-hidden="true"
                           />
                           <span className="library-tag-name">{item.name}</span>
-                          <span className="library-tag-count">
-                            {item.count}
-                          </span>
                         </button>
-                        <button
-                          type="button"
-                          className="library-tag-more"
-                          aria-haspopup="menu"
-                          aria-expanded={menuOpen}
-                          aria-label={m.library_more_actions()}
-                          onClick={(event) =>
-                            toggleItemMenu(event, "tag", item.id)
-                          }
-                        >
-                          <MoreHorizontal size={12} aria-hidden="true" />
-                        </button>
+                        {showTagMore && (
+                          <button
+                            type="button"
+                            className="library-tag-more"
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            aria-label={m.library_more_actions()}
+                            onClick={(event) =>
+                              toggleItemMenu(event, "tag", item.id)
+                            }
+                          >
+                            <MoreHorizontal size={12} aria-hidden="true" />
+                          </button>
+                        )}
                         {menuOpen && (
                           <div
                             className={`library-item-menu ${openMenu.openUp ? "is-up" : ""} ${openMenu.alignLeft ? "is-align-left" : ""}`}
@@ -895,7 +1038,7 @@ function LibraryPage({ token }: { token: string | null }) {
                 aria-label={m.library_view_grid()}
                 aria-pressed={viewMode === "grid"}
               >
-                <LayoutGrid size={15} aria-hidden="true" />
+                <Columns2 size={15} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -909,8 +1052,197 @@ function LibraryPage({ token }: { token: string | null }) {
               </button>
             </div>
           </div>
+
+          <div className="library-mobile-actions">
+            <button
+              type="button"
+              className={`icon-button library-mobile-action-btn ${mobileSearchOpen || search.trim() ? "is-active" : ""}`}
+              onClick={() => {
+                setMobileFilterOpen(false);
+                setMobileSearchOpen((open) => !open);
+              }}
+              aria-expanded={mobileSearchOpen}
+              title={m.library_search_action()}
+              aria-label={m.library_search_action()}
+            >
+              <Search size={17} aria-hidden="true" />
+              {search.trim() && (
+                <span className="library-action-dot" aria-hidden="true" />
+              )}
+            </button>
+
+            <div className="library-mobile-filter-wrap" data-mobile-filter-root="">
+              <button
+                type="button"
+                className={`icon-button library-mobile-action-btn ${mobileFilterOpen || filter !== "all" || sort !== "newest" ? "is-active" : ""}`}
+                onClick={() => {
+                  setMobileSearchOpen(false);
+                  setMobileFilterOpen((open) => !open);
+                }}
+                aria-haspopup="menu"
+                aria-expanded={mobileFilterOpen}
+                title={m.library_filter_action()}
+                aria-label={m.library_filter_action()}
+              >
+                <SlidersHorizontal size={17} aria-hidden="true" />
+                {(filter !== "all" || sort !== "newest") && (
+                  <span className="library-action-dot" aria-hidden="true" />
+                )}
+              </button>
+
+              {mobileFilterOpen && (
+                <div className="library-filter-popover" role="menu">
+                  <div className="library-popover-section">
+                    <span className="library-popover-label">
+                      {m.library_filter_section()}
+                    </span>
+                    <div className="library-popover-list">
+                      {(
+                        [
+                          { id: "all", label: m.library_all() },
+                          { id: "unread", label: m.library_unread() },
+                          { id: "starred", label: m.library_starred() },
+                          { id: "archived", label: m.library_archived() },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={filter === option.id}
+                          className={`library-popover-option ${filter === option.id ? "is-selected" : ""}`}
+                          onClick={() => {
+                            setFilter(option.id);
+                            setMobileFilterOpen(false);
+                          }}
+                        >
+                          <span>{option.label}</span>
+                          {filter === option.id && (
+                            <Check size={14} aria-hidden="true" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="library-popover-divider" />
+
+                  <div className="library-popover-section">
+                    <span className="library-popover-label">
+                      {m.library_sort()}
+                    </span>
+                    <div className="library-popover-list">
+                      {(
+                        [
+                          { id: "newest", label: m.library_sort_newest() },
+                          { id: "oldest", label: m.library_sort_oldest() },
+                          { id: "title", label: m.library_sort_title() },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={sort === option.id}
+                          className={`library-popover-option ${sort === option.id ? "is-selected" : ""}`}
+                          onClick={() => {
+                            setSort(option.id);
+                            setMobileFilterOpen(false);
+                          }}
+                        >
+                          <span>{option.label}</span>
+                          {sort === option.id && (
+                            <Check size={14} aria-hidden="true" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="library-popover-divider" />
+
+                  <div className="library-popover-section">
+                    <span className="library-popover-label">
+                      {m.library_view_section()}
+                    </span>
+                    <div className="library-popover-segmented">
+                      <button
+                        type="button"
+                        className={viewMode === "grid" ? "is-active" : ""}
+                        onClick={() => {
+                          updateViewMode("grid");
+                          setMobileFilterOpen(false);
+                        }}
+                      >
+                        <Columns2 size={14} aria-hidden="true" />
+                        <span>{m.library_view_grid()}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={viewMode === "list" ? "is-active" : ""}
+                        onClick={() => {
+                          updateViewMode("list");
+                          setMobileFilterOpen(false);
+                        }}
+                      >
+                        <ListIcon size={14} aria-hidden="true" />
+                        <span>{m.library_view_list()}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {(hasActiveFilters || sort !== "newest") && (
+                    <>
+                      <div className="library-popover-divider" />
+                      <button
+                        type="button"
+                        className="library-popover-reset"
+                        onClick={() => {
+                          clearAllFilters();
+                          setSort("newest");
+                          setMobileFilterOpen(false);
+                        }}
+                      >
+                        {m.library_clear_filters()}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </header>
 
+        {mobileSearchOpen && (
+          <div className="library-mobile-search-bar">
+            <label className="library-search library-mobile-search-field">
+              <Search size={15} aria-hidden="true" />
+              <input
+                ref={mobileSearchInputRef}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={m.library_search_placeholder()}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="library-search-clear"
+                  onClick={() => setSearch("")}
+                  aria-label={m.library_clear_search()}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+            <button
+              type="button"
+              className="library-mobile-search-cancel"
+              onClick={() => setMobileSearchOpen(false)}
+            >
+              {m.library_cancel()}
+            </button>
+          </div>
+        )}
         {actionError != null && (
           <div className="library-banner-notice" role="alert">
             <span>{errorMessage(actionError)}</span>
@@ -998,31 +1330,65 @@ function LibraryPage({ token }: { token: string | null }) {
 
         <section className="library-content-wrap">
           {articles.length > 0 ? (
-            <div
-              className={viewMode === "grid" ? "library-grid" : "library-list"}
-            >
-              {articles.map((article) => (
-                <LibraryItemCard
-                  key={article.entry.id}
-                  article={article}
-                  viewMode={viewMode}
-                  folders={index.articleFolders.get(article.entry.id) ?? []}
-                  tags={index.articleTags.get(article.entry.id) ?? []}
-                  busy={mutatingId === article.entry.id}
-                  onOpen={() =>
-                    void navigate({
-                      to: "/library",
-                      search: { read: article.entry.id },
-                    })
-                  }
-                  onToggleFlag={(field, nextValue) =>
-                    void handleToggleFlag(article.entry.id, field, nextValue)
-                  }
-                  onSelectFolder={(folderId) => setFolder(folderId)}
-                  onSelectTag={(tagId) => setTag(tagId)}
-                />
-              ))}
-            </div>
+            viewMode === "grid" ? (
+              <div className="library-masonry">
+                {masonryColumns.map((column, colIndex) => (
+                  <div className="library-masonry-col" key={colIndex}>
+                    {column.map((article) => (
+                      <LibraryItemCard
+                        key={article.entry.id}
+                        article={article}
+                        viewMode={viewMode}
+                        folders={
+                          index.articleFolders.get(article.entry.id) ?? []
+                        }
+                        tags={index.articleTags.get(article.entry.id) ?? []}
+                        busy={mutatingId === article.entry.id}
+                        onOpen={() =>
+                          void navigate({
+                            to: "/library",
+                            search: { read: article.entry.id },
+                          })
+                        }
+                        onToggleFlag={(field, nextValue) =>
+                          void handleToggleFlag(
+                            article.entry.id,
+                            field,
+                            nextValue,
+                          )
+                        }
+                        onSelectFolder={(folderId) => setFolder(folderId)}
+                        onSelectTag={(tagId) => setTag(tagId)}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="library-list">
+                {articles.map((article) => (
+                  <LibraryItemCard
+                    key={article.entry.id}
+                    article={article}
+                    viewMode={viewMode}
+                    folders={index.articleFolders.get(article.entry.id) ?? []}
+                    tags={index.articleTags.get(article.entry.id) ?? []}
+                    busy={mutatingId === article.entry.id}
+                    onOpen={() =>
+                      void navigate({
+                        to: "/library",
+                        search: { read: article.entry.id },
+                      })
+                    }
+                    onToggleFlag={(field, nextValue) =>
+                      void handleToggleFlag(article.entry.id, field, nextValue)
+                    }
+                    onSelectFolder={(folderId) => setFolder(folderId)}
+                    onSelectTag={(tagId) => setTag(tagId)}
+                  />
+                ))}
+              </div>
+            )
           ) : (
             <div className="library-empty">
               <div className="library-empty-icon">
@@ -1170,22 +1536,38 @@ function LibraryLoadingSkeleton() {
           </div>
         </header>
         <section className="library-content-wrap">
-          <div className="library-grid">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div className="library-skeleton-card" key={idx}>
-                <div className="library-skeleton-cover" />
-                <div className="library-skeleton-body">
-                  <div className="skeleton-line" style={{ width: "44%" }} />
-                  <div
-                    className="skeleton-line"
-                    style={{ width: "92%", height: 15 }}
-                  />
-                  <div
-                    className="skeleton-line"
-                    style={{ width: "74%", height: 15 }}
-                  />
-                  <div className="skeleton-line" style={{ width: "58%" }} />
-                </div>
+          <div className="library-masonry">
+            {[0, 1].map((colIdx) => (
+              <div className="library-masonry-col" key={colIdx}>
+                {[0, 1, 2].map((cardIdx) => {
+                  const showCover = (colIdx + cardIdx) % 2 === 0;
+                  return (
+                    <div
+                      className="library-skeleton-card"
+                      key={`${colIdx}-${cardIdx}`}
+                    >
+                      {showCover && <div className="library-skeleton-cover" />}
+                      <div className="library-skeleton-body">
+                        <div
+                          className="skeleton-line"
+                          style={{ width: "44%" }}
+                        />
+                        <div
+                          className="skeleton-line"
+                          style={{ width: "92%", height: 15 }}
+                        />
+                        <div
+                          className="skeleton-line"
+                          style={{ width: "74%", height: 15 }}
+                        />
+                        <div
+                          className="skeleton-line"
+                          style={{ width: "58%" }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>

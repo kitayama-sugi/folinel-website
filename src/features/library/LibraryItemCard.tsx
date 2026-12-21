@@ -79,7 +79,8 @@ export function LibraryItemCard({
   const hasCover = Boolean(entry.cover_url && !coverFailed);
   const tone = domainToneIndex(source || entry.title);
   const titleText = entry.title || m.library_untitled();
-  const excerpt = entry.summary || entry.author || source;
+  const summaryText = entry.summary.trim();
+  const excerpt = summaryText || (viewMode === "list" ? entry.author || source : "");
   const hasNote = Boolean(article.note?.body?.trim());
   const visibleFolders = folders.slice(0, 1);
   const visibleTags = tags.slice(0, 2);
@@ -311,11 +312,11 @@ export function LibraryItemCard({
 
   return (
     <article
-      className={`library-card ${entry.is_read ? "is-read" : ""} ${entry.is_archived ? "is-archived" : ""}`}
+      className={`library-card ${hasCover ? "has-cover" : "is-text-only"} tone-${tone} ${entry.is_read ? "is-read" : ""} ${entry.is_archived ? "is-archived" : ""}`}
       onClick={onOpen}
     >
-      <div className="library-card-media">
-        {hasCover ? (
+      {hasCover ? (
+        <div className="library-card-media">
           <img
             className="library-card-cover"
             src={entry.cover_url!}
@@ -323,29 +324,29 @@ export function LibraryItemCard({
             loading="lazy"
             onError={() => setCoverFailed(true)}
           />
-        ) : (
-          <div
-            className={`library-card-cover library-card-cover-editorial tone-${tone}`}
+          {quickActions}
+          {progressPercent >= 5 && (
+            <span className="library-progress-track" aria-hidden="true">
+              <span
+                className="library-progress-fill"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+          )}
+        </div>
+      ) : (
+        progressPercent >= 5 && (
+          <span
+            className="library-progress-track library-progress-track-top"
             aria-hidden="true"
           >
-            <span className="library-editorial-domain">
-              {source || "lateron"}
-            </span>
-            <span className="library-editorial-monogram">
-              {(titleText.trim()[0] || source[0] || "L").toUpperCase()}
-            </span>
-          </div>
-        )}
-        {quickActions}
-        {progressPercent >= 5 && (
-          <span className="library-progress-track" aria-hidden="true">
             <span
               className="library-progress-fill"
               style={{ width: `${progressPercent}%` }}
             />
           </span>
-        )}
-      </div>
+        )
+      )}
 
       <div className="library-card-body">
         <div className="library-card-source">
@@ -354,6 +355,14 @@ export function LibraryItemCard({
               <span className="library-unread-dot" aria-hidden="true" />
             )}
             <span className="library-source-host">{source || "Lateron"}</span>
+            {entry.author && (
+              <>
+                <span className="library-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="library-source-author">{entry.author}</span>
+              </>
+            )}
           </span>
           <span className="library-source-right">
             <span className="library-reading-time">
@@ -380,13 +389,13 @@ export function LibraryItemCard({
           <h2>{titleText}</h2>
         </button>
 
-        <p className="library-card-excerpt">{excerpt}</p>
+        {excerpt && <p className="library-card-excerpt">{excerpt}</p>}
 
         {taxonomyRow}
 
         <div className="library-card-meta">
-          <span>{formatSavedDate(entry.saved_at)}</span>
-          <span className="library-card-meta-badges">
+          <span className="library-card-meta-left">
+            <span>{formatSavedDate(entry.saved_at)}</span>
             {article.marks.length > 0 && (
               <span className="library-meta-badge">
                 <Highlighter size={11} aria-hidden="true" />
@@ -398,7 +407,17 @@ export function LibraryItemCard({
                 <FileText size={11} aria-hidden="true" />
               </span>
             )}
+            {progressPercent >= 5 && progressPercent < 98 && (
+              <span className="library-meta-progress">
+                {m.library_reading_progress({
+                  percent: String(progressPercent),
+                })}
+              </span>
+            )}
           </span>
+          {!hasCover && (
+            <span className="library-card-meta-actions">{quickActions}</span>
+          )}
         </div>
       </div>
     </article>

@@ -82,7 +82,9 @@ export function TaxonomyModal({
     modal.kind === "folder-delete" || modal.kind === "tag-delete";
   const isFolderForm =
     modal.kind === "folder-create" || modal.kind === "folder-edit";
-
+  const showParentPicker =
+    modal.kind === "folder-edit" ||
+    (modal.kind === "folder-create" && Boolean(modal.parentId));
   const title = (() => {
     switch (modal.kind) {
       case "folder-create":
@@ -108,7 +110,10 @@ export function TaxonomyModal({
     switch (modal.kind) {
       case "folder-create":
         if (!name.trim()) return;
-        onSubmitFolderCreate(name.trim(), parentId || null);
+        onSubmitFolderCreate(
+          name.trim(),
+          showParentPicker ? parentId || null : null,
+        );
         return;
       case "folder-edit":
         if (!name.trim()) return;
@@ -189,7 +194,7 @@ export function TaxonomyModal({
                 />
               </label>
 
-              {isFolderForm && (
+              {showParentPicker && (
                 <label className="taxonomy-field">
                   <span>{m.library_folder_parent()}</span>
                   <select

@@ -11,6 +11,8 @@ import {
   saveReadingPosition,
   saveThought,
   setEntryFlag,
+  setEntryFolder,
+  setEntryTag,
   updateFolder,
   updateTag,
 } from "../src/features/library/api";
@@ -323,5 +325,39 @@ test("folder and tag write helpers send expected taxonomy CRDT operations", asyn
   });
   await expect(createTag("")).rejects.toMatchObject({
     code: "INVALID_NAME",
+  });
+});
+
+test("entry folder and tag assignment helpers emit expected CRDT operations", async () => {
+  await setEntryFolder(entry.id, "folder-1");
+  await setEntryFolder(entry.id, null);
+  await setEntryTag(entry.id, "tag-1", true);
+  await setEntryTag(entry.id, "tag-1", false);
+
+  const operations = calls.map(
+    ({ init }) => JSON.parse(String(init.body)).operation,
+  );
+  expect(operations).toHaveLength(4);
+  expect(operations[0]).toMatchObject({
+    entry: entry.id,
+    type: "folder",
+    folder: "folder-1",
+  });
+  expect(operations[1]).toMatchObject({
+    entry: entry.id,
+    type: "folder",
+    folder: null,
+  });
+  expect(operations[2]).toMatchObject({
+    entry: entry.id,
+    type: "tag",
+    tag: "tag-1",
+    enabled: true,
+  });
+  expect(operations[3]).toMatchObject({
+    entry: entry.id,
+    type: "tag",
+    tag: "tag-1",
+    enabled: false,
   });
 });

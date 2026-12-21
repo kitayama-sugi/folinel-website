@@ -103,12 +103,29 @@ export function articleHostname(url: string): string {
   }
 }
 
-export function estimateReadingMinutes(markdown: string): number {
-  const plain = markdown
+function stripMarkdown(markdown: string): string {
+  return markdown
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/[#>*_~`|-]/g, " ");
+}
+
+export function estimateWordCount(markdown: string): number {
+  const plain = stripMarkdown(markdown);
+  const cjkCount = (
+    plain.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []
+  ).length;
+  const latinWords = (
+    plain
+      .replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ")
+      .match(/[a-zA-Z0-9]+/g) ?? []
+  ).length;
+  return cjkCount + latinWords;
+}
+
+export function estimateReadingMinutes(markdown: string): number {
+  const plain = stripMarkdown(markdown);
   const cjkCount = (
     plain.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []
   ).length;
@@ -378,4 +395,39 @@ export function descendantFolderIds(
     }
   }
   return result;
+}
+
+export function estimateCardWeight(article: LibraryArticle): number {
+  const entry = article.entry;
+  let weight = 1;
+  if (entry.cover_url) weight += 1.45;
+  if (entry.title) weight += Math.min(0.7, (entry.title.length / 42) * 0.35);
+  if (entry.summary) {
+    weight += Math.min(1.15, (entry.summary.length / 95) * 0.55);
+  }
+  if (article.marks.length > 0) weight += 0.15;
+  if (article.note?.body?.trim()) weight += 0.15;
+  return weight;
+}
+
+export function distributeMasonryColumns<T>(
+  items: T[],
+  columnCount: number,
+  estimateWeight: (item: T) => number = () => 1,
+): T[][] {
+  const safeCols = Math.max(1, Math.floor(columnCount));
+  if (safeCols === 1) return [items];
+  const columns: T[][] = Array.from({ length: safeCols }, () => []);
+  const heights = Array.from({ length: safeCols }, () => 0);
+  for (const item of items) {
+    let shortest = 0;
+    for (let i = 1; i < safeCols; i += 1) {
+      if (heights[i]! < heights[shortest]!) {
+        shortest = i;
+      }
+    }
+    columns[shortest]!.push(item);
+    heights[shortest]! += Math.max(0.1, estimateWeight(item));
+  }
+  return columns;
 }

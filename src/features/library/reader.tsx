@@ -2,20 +2,32 @@ import DOMPurify from "dompurify";
 import { marked, type Token } from "marked";
 import {
   Archive,
+  ArrowLeft,
   Check,
-  ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileText,
   Folder,
+  FolderInput,
   Hash,
   Highlighter,
   Info,
+  Link2,
   List,
   MessageSquareText,
+  Minus,
+  Monitor,
+  Moon,
+  MoreHorizontal,
   NotebookPen,
   PanelRight,
+  Plus,
+  RotateCcw,
   Star,
+  Sun,
+  Type,
   X,
 } from "lucide-react";
 import {
@@ -24,33 +36,139 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type RefObject,
 } from "react";
-import { ThemeToggle } from "../../components/ThemeToggle";
 import { errorMessage } from "../../lib/api";
+import {
+  setThemePreference,
+  useThemePreference,
+  type ThemePreference,
+} from "../../lib/theme";
 import { getSessionToken } from "../auth/session";
 import {
   normalizeTextWithBoundaries,
   normalizedOffsetAtRawBoundary,
 } from "./anchors";
 import {
+  removeHighlight,
   saveArticleNote,
   saveHighlight,
   saveReadingPosition,
   saveThought,
-  removeHighlight,
   setEntryFlag,
+  setEntryFolder,
+  setEntryTag,
   type Anchor,
   type LibraryArticle,
   type Mark,
   type MarkColor,
 } from "./api";
 import {
+  articleHostname,
   estimateReadingMinutes,
+  estimateWordCount,
   type NormalizedFolder,
   type NormalizedTag,
 } from "./model";
 import * as m from "../../paraglide/messages.js";
+
+type ReaderFontFamily = "sans" | "serif" | "mono";
+type ReaderLineHeight = "compact" | "standard" | "relaxed";
+type ReaderWidth = "narrow" | "standard" | "wide";
+type ReaderToolbarMenu = "organize" | "appearance" | "more" | null;
+
+interface ReaderAppearance {
+  font: ReaderFontFamily;
+  size: number;
+  lineHeight: ReaderLineHeight;
+  width: ReaderWidth;
+}
+
+const APPEARANCE_STORAGE_KEY = "lateron.reader.appearance.v1";
+const DEFAULT_APPEARANCE: ReaderAppearance = {
+  font: "sans",
+  size: 17,
+  lineHeight: "standard",
+  width: "standard",
+};
+const MIN_FONT_SIZE = 14;
+const MAX_FONT_SIZE = 24;
+
+function readStoredAppearance(): ReaderAppearance {
+  if (typeof window === "undefined") return DEFAULT_APPEARANCE;
+  try {
+    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!raw) return DEFAULT_APPEARANCE;
+    const parsed = JSON.parse(raw) as Partial<ReaderAppearance>;
+    const font: ReaderFontFamily =
+      parsed.font === "serif" || parsed.font === "mono" ? parsed.font : "sans";
+    const size =
+      typeof parsed.size === "number" && Number.isFinite(parsed.size)
+        ? Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(parsed.size)))
+        : DEFAULT_APPEARANCE.size;
+    const lineHeight: ReaderLineHeight =
+      parsed.lineHeight === "compact" || parsed.lineHeight === "relaxed"
+        ? parsed.lineHeight
+        : "standard";
+    const width: ReaderWidth =
+      parsed.width === "narrow" || parsed.width === "wide"
+        ? parsed.width
+        : "standard";
+    return { font, size, lineHeight, width };
+  } catch {
+    return DEFAULT_APPEARANCE;
+  }
+}
+
+function writeStoredAppearance(next: ReaderAppearance): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    /* Ignore storage errors */
+  }
+}
+
+function appearanceCssVars(appearance: ReaderAppearance): CSSProperties {
+  const fontMap: Record<ReaderFontFamily, string> = {
+    sans: "var(--font-sans)",
+    serif:
+      '"Noto Serif SC", "Songti SC", "Source Han Serif SC", Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
+  };
+  const lineMap: Record<ReaderLineHeight, string> = {
+    compact: "1.6",
+    standard: "1.82",
+    relaxed: "2.05",
+  };
+  const widthMap: Record<ReaderWidth, string> = {
+    narrow: "600px",
+    standard: "700px",
+    wide: "840px",
+  };
+  return {
+    "--reader-font": fontMap[appearance.font],
+    "--reader-size": `${appearance.size}px`,
+    "--reader-lh": lineMap[appearance.lineHeight],
+    "--reader-width": widthMap[appearance.width],
+  } as CSSProperties;
+}
+
+function formatDateValue(raw: unknown): string | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    const date = new Date(ms);
+    if (!Number.isNaN(date.getTime())) return date.toLocaleDateString();
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const trimmed = raw.trim();
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toLocaleDateString();
+    return trimmed;
+  }
+  return undefined;
+}
 
 function readableToken(token: Token): string {
   if (["image", "def", "hr", "checkbox"].includes(token.type)) return "";
@@ -262,10 +380,20 @@ function useHighlightPaint(
   }, [rootRef, marks, markdown]);
 }
 
+export interface ReaderAdjacentArticle {
+  id: string;
+  title: string;
+}
+
 interface ReaderProps {
   article: LibraryArticle;
   folders?: NormalizedFolder[];
   tags?: NormalizedTag[];
+  allFolders?: NormalizedFolder[];
+  allTags?: NormalizedTag[];
+  prevArticle?: ReaderAdjacentArticle;
+  nextArticle?: ReaderAdjacentArticle;
+  onSelectArticle?: (entryId: string) => void;
   onBack: () => void;
   onChanged: () => void;
 }
@@ -274,14 +402,25 @@ export function LibraryReader({
   article,
   folders = [],
   tags = [],
+  allFolders = [],
+  allTags = [],
+  prevArticle,
+  nextArticle,
+  onSelectArticle,
   onBack,
   onChanged,
 }: ReaderProps) {
   const contentRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const themePreference = useThemePreference();
+  const [appearance, setAppearance] = useState<ReaderAppearance>(() =>
+    readStoredAppearance(),
+  );
+  const [openMenu, setOpenMenu] = useState<ReaderToolbarMenu>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [panel, setPanel] = useState<"info" | "notes" | "outline" | null>(null);
   const [lastPanel, setLastPanel] = useState<"info" | "notes" | "outline">(
-    "outline",
+    "info",
   );
   const [scrollProgress, setScrollProgress] = useState(() =>
     Math.max(0, Math.min(1, article.position?.progress ?? 0)),
@@ -299,12 +438,37 @@ export function LibraryReader({
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [writeError, setWriteError] = useState<unknown>();
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!copiedLink) return;
+    const timer = window.setTimeout(() => setCopiedLink(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedLink]);
+
+  const updateAppearance = useCallback(
+    (updater: (prev: ReaderAppearance) => ReaderAppearance) => {
+      setAppearance((prev) => {
+        const next = updater(prev);
+        writeStoredAppearance(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const isDefaultAppearance =
+    appearance.font === DEFAULT_APPEARANCE.font &&
+    appearance.size === DEFAULT_APPEARANCE.size &&
+    appearance.lineHeight === DEFAULT_APPEARANCE.lineHeight &&
+    appearance.width === DEFAULT_APPEARANCE.width;
+
   const performWrite = useCallback(
     async (operation: () => Promise<unknown>) => {
       if (writing.current) return false;
@@ -326,6 +490,7 @@ export function LibraryReader({
     },
     [onChanged],
   );
+
   const blocks = useMemo(
     () => tokenBlocks(article.markdown),
     [article.markdown],
@@ -440,26 +605,60 @@ export function LibraryReader({
   }, [composer, syncSelection]);
 
   useEffect(() => {
-    if (!panel || composer) return;
+    if (!openMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-reader-popover-root]")) return;
+      setOpenMenu(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenu]);
+
+  useEffect(() => {
+    if (!panel || composer || openMenu) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setPanel(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [composer, panel]);
+  }, [composer, openMenu, panel]);
 
   function selectPanel(next: "info" | "notes" | "outline") {
     setLastPanel(next);
     setPanel(next);
+    setOpenMenu(null);
   }
 
   function togglePanel() {
+    setOpenMenu(null);
     if (panel) {
       setPanel(null);
     } else {
       setPanel(lastPanel);
     }
   }
+
+  function toggleToolbarMenu(menu: Exclude<ReaderToolbarMenu, null>) {
+    setOpenMenu((current) => (current === menu ? null : menu));
+  }
+
+  async function copyOriginalUrl() {
+    try {
+      await navigator.clipboard?.writeText(article.entry.canonical_url);
+      if (mounted.current) setCopiedLink(true);
+    } catch (failure) {
+      if (mounted.current) setWriteError(failure);
+    }
+  }
+
   async function writeMark(kind: "highlight" | "thought") {
     if (!selection) return;
     if (kind === "highlight") {
@@ -498,58 +697,559 @@ export function LibraryReader({
     }
   }
 
-  const source = new URL(article.entry.canonical_url);
-  const published = article.metadata.publishedAt;
-  const date =
-    typeof published === "string"
-      ? published
-      : new Date(article.entry.saved_at * 1000).toLocaleDateString();
+  const hostname = articleHostname(article.entry.canonical_url);
+  const publishedDate = formatDateValue(article.metadata.publishedAt);
+  const savedDate = formatDateValue(article.entry.saved_at);
+  const displayDate = publishedDate ?? savedDate ?? "";
+  const readingMinutes = useMemo(
+    () => estimateReadingMinutes(article.markdown),
+    [article.markdown],
+  );
+  const wordCount = useMemo(
+    () => estimateWordCount(article.markdown),
+    [article.markdown],
+  );
 
-  const readingMinutes = estimateReadingMinutes(article.markdown);
+  const assignedFolderIds = useMemo(
+    () => new Set(folders.map((item) => item.id)),
+    [folders],
+  );
+  const assignedTagIds = useMemo(
+    () => new Set(tags.map((item) => item.id)),
+    [tags],
+  );
+
+  const readerStyle = useMemo(
+    () => appearanceCssVars(appearance),
+    [appearance],
+  );
 
   return (
-    <div className="library-reader">
+    <div className="library-reader" style={readerStyle}>
       <header className="reader-toolbar">
-        <button
-          className="icon-button"
-          type="button"
-          onClick={onBack}
-          title={m.library_back()}
-          aria-label={m.library_back()}
-        >
-          <ChevronLeft size={19} aria-hidden="true" />
-        </button>
+        <div className="reader-toolbar-left">
+          <button
+            className="icon-button"
+            type="button"
+            onClick={onBack}
+            title={m.library_back()}
+            aria-label={m.library_back()}
+          >
+            <ArrowLeft size={17} aria-hidden="true" />
+          </button>
+          {onSelectArticle && (
+            <div className="reader-nav-group" role="group">
+              <button
+                className="icon-button reader-nav-btn"
+                type="button"
+                disabled={!prevArticle}
+                onClick={() => {
+                  if (!prevArticle) return;
+                  setOpenMenu(null);
+                  onSelectArticle(prevArticle.id);
+                }}
+                title={
+                  prevArticle
+                    ? `${m.reader_prev_article()} · ${prevArticle.title}`
+                    : m.reader_prev_article()
+                }
+                aria-label={m.reader_prev_article()}
+              >
+                <ChevronUp size={16} aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button reader-nav-btn"
+                type="button"
+                disabled={!nextArticle}
+                onClick={() => {
+                  if (!nextArticle) return;
+                  setOpenMenu(null);
+                  onSelectArticle(nextArticle.id);
+                }}
+                title={
+                  nextArticle
+                    ? `${m.reader_next_article()} · ${nextArticle.title}`
+                    : m.reader_next_article()
+                }
+                aria-label={m.reader_next_article()}
+              >
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="reader-toolbar-title">
           <strong>{article.entry.title || m.library_untitled()}</strong>
-          <span>{source.hostname.replace(/^www\./, "")}</span>
+          {hostname && <span>{hostname}</span>}
         </div>
+
         <div className="reader-toolbar-actions">
-          <button
-            className={`icon-button ${article.entry.is_starred ? "is-starred" : ""}`}
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void performWrite(() =>
-                setEntryFlag(
-                  article.entry.id,
-                  "is_starred",
-                  !article.entry.is_starred,
-                ),
-              )
-            }
-            title={
-              article.entry.is_starred ? m.library_unstar() : m.library_star()
-            }
-            aria-label={
-              article.entry.is_starred ? m.library_unstar() : m.library_star()
-            }
-          >
-            <Star
-              size={16}
-              fill={article.entry.is_starred ? "currentColor" : "none"}
-              aria-hidden="true"
-            />
-          </button>
+          <div className="reader-popover-anchor" data-reader-popover-root>
+            <button
+              className={`icon-button ${openMenu === "organize" ? "is-active" : ""}`}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "organize"}
+              onClick={() => toggleToolbarMenu("organize")}
+              title={m.reader_organize()}
+              aria-label={m.reader_organize()}
+            >
+              <FolderInput size={16} aria-hidden="true" />
+              {(folders.length > 0 || tags.length > 0) && (
+                <span className="reader-action-dot" aria-hidden="true" />
+              )}
+            </button>
+            {openMenu === "organize" && (
+              <div
+                className="reader-popover reader-popover-organize"
+                role="dialog"
+                aria-label={m.reader_organize()}
+              >
+                <div className="reader-popover-section">
+                  <div className="reader-popover-heading">
+                    {m.reader_organize_folder()}
+                  </div>
+                  <div className="reader-popover-list">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={`reader-popover-option ${folders.length === 0 ? "is-selected" : ""}`}
+                      onClick={() =>
+                        void performWrite(() =>
+                          setEntryFolder(article.entry.id, null),
+                        )
+                      }
+                    >
+                      <Folder size={14} aria-hidden="true" />
+                      <span className="reader-popover-option-label">
+                        {m.reader_organize_no_folder()}
+                      </span>
+                      {folders.length === 0 && (
+                        <Check size={14} aria-hidden="true" />
+                      )}
+                    </button>
+                    {allFolders.length > 0 ? (
+                      allFolders.map((item) => {
+                        const active = assignedFolderIds.has(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={busy}
+                            style={{
+                              paddingLeft: `${10 + Math.min(item.depth, 3) * 14}px`,
+                            }}
+                            className={`reader-popover-option ${active ? "is-selected" : ""}`}
+                            onClick={() =>
+                              void performWrite(() =>
+                                setEntryFolder(
+                                  article.entry.id,
+                                  active ? null : item.id,
+                                ),
+                              )
+                            }
+                          >
+                            <Folder
+                              size={14}
+                              style={
+                                item.color ? { color: item.color } : undefined
+                              }
+                              aria-hidden="true"
+                            />
+                            <span className="reader-popover-option-label">
+                              {item.name}
+                            </span>
+                            {active && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="reader-popover-empty">
+                        {m.library_folders_empty()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="reader-popover-divider" aria-hidden="true" />
+
+                <div className="reader-popover-section">
+                  <div className="reader-popover-heading">
+                    {m.reader_organize_tags()}
+                  </div>
+                  {allTags.length > 0 ? (
+                    <div className="reader-popover-tags">
+                      {allTags.map((item) => {
+                        const active = assignedTagIds.has(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={busy}
+                            className={`reader-popover-tag ${active ? "is-selected" : ""}`}
+                            aria-pressed={active}
+                            onClick={() =>
+                              void performWrite(() =>
+                                setEntryTag(article.entry.id, item.id, !active),
+                              )
+                            }
+                          >
+                            <Hash
+                              size={11}
+                              style={
+                                item.color && !active
+                                  ? { color: item.color }
+                                  : undefined
+                              }
+                              aria-hidden="true"
+                            />
+                            <span>{item.name}</span>
+                            {active && <Check size={11} aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="reader-popover-empty">
+                      {m.library_tags_empty()}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="reader-popover-anchor" data-reader-popover-root>
+            <button
+              className={`icon-button ${openMenu === "appearance" ? "is-active" : ""}`}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openMenu === "appearance"}
+              onClick={() => toggleToolbarMenu("appearance")}
+              title={m.reader_appearance()}
+              aria-label={m.reader_appearance()}
+            >
+              <Type size={16} aria-hidden="true" />
+            </button>
+            {openMenu === "appearance" && (
+              <div
+                className="reader-popover reader-popover-appearance"
+                role="dialog"
+                aria-label={m.reader_appearance()}
+              >
+                <div className="reader-appearance-head">
+                  <span>{m.reader_appearance()}</span>
+                  {!isDefaultAppearance && (
+                    <button
+                      type="button"
+                      className="reader-appearance-reset"
+                      onClick={() => updateAppearance(() => DEFAULT_APPEARANCE)}
+                    >
+                      <RotateCcw size={12} aria-hidden="true" />
+                      {m.reader_reset_appearance()}
+                    </button>
+                  )}
+                </div>
+
+                <div className="reader-appearance-row">
+                  <span className="reader-appearance-label">
+                    {m.reader_font_family()}
+                  </span>
+                  <div className="reader-segmented" role="group">
+                    {(
+                      [
+                        ["sans", m.reader_font_sans()],
+                        ["serif", m.reader_font_serif()],
+                        ["mono", m.reader_font_mono()],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={appearance.font === value ? "is-active" : ""}
+                        aria-pressed={appearance.font === value}
+                        onClick={() =>
+                          updateAppearance((prev) => ({ ...prev, font: value }))
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="reader-appearance-row">
+                  <span className="reader-appearance-label">
+                    {m.reader_font_size()}
+                  </span>
+                  <div className="reader-stepper" role="group">
+                    <button
+                      type="button"
+                      disabled={appearance.size <= MIN_FONT_SIZE}
+                      onClick={() =>
+                        updateAppearance((prev) => ({
+                          ...prev,
+                          size: Math.max(MIN_FONT_SIZE, prev.size - 1),
+                        }))
+                      }
+                      aria-label="-"
+                    >
+                      <Minus size={14} aria-hidden="true" />
+                    </button>
+                    <span className="reader-stepper-value">
+                      {appearance.size}px
+                    </span>
+                    <button
+                      type="button"
+                      disabled={appearance.size >= MAX_FONT_SIZE}
+                      onClick={() =>
+                        updateAppearance((prev) => ({
+                          ...prev,
+                          size: Math.min(MAX_FONT_SIZE, prev.size + 1),
+                        }))
+                      }
+                      aria-label="+"
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="reader-appearance-row">
+                  <span className="reader-appearance-label">
+                    {m.reader_line_height()}
+                  </span>
+                  <div className="reader-segmented" role="group">
+                    {(
+                      [
+                        ["compact", m.reader_line_compact()],
+                        ["standard", m.reader_line_standard()],
+                        ["relaxed", m.reader_line_relaxed()],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={
+                          appearance.lineHeight === value ? "is-active" : ""
+                        }
+                        aria-pressed={appearance.lineHeight === value}
+                        onClick={() =>
+                          updateAppearance((prev) => ({
+                            ...prev,
+                            lineHeight: value,
+                          }))
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="reader-appearance-row">
+                  <span className="reader-appearance-label">
+                    {m.reader_width()}
+                  </span>
+                  <div className="reader-segmented" role="group">
+                    {(
+                      [
+                        ["narrow", m.reader_width_narrow()],
+                        ["standard", m.reader_width_standard()],
+                        ["wide", m.reader_width_wide()],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={
+                          appearance.width === value ? "is-active" : ""
+                        }
+                        aria-pressed={appearance.width === value}
+                        onClick={() =>
+                          updateAppearance((prev) => ({
+                            ...prev,
+                            width: value,
+                          }))
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="reader-appearance-row">
+                  <span className="reader-appearance-label">
+                    {m.reader_theme()}
+                  </span>
+                  <div className="reader-segmented" role="group">
+                    {(
+                      [
+                        ["light", m.reader_theme_light(), Sun],
+                        ["dark", m.reader_theme_dark(), Moon],
+                        ["system", m.reader_theme_system(), Monitor],
+                      ] as ReadonlyArray<
+                        readonly [ThemePreference, string, typeof Sun]
+                      >
+                    ).map(([value, label, Icon]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={
+                          themePreference === value ? "is-active" : ""
+                        }
+                        aria-pressed={themePreference === value}
+                        onClick={() => setThemePreference(value)}
+                      >
+                        <Icon size={12} aria-hidden="true" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="reader-popover-anchor" data-reader-popover-root>
+            <button
+              className={`icon-button ${openMenu === "more" ? "is-active" : ""}`}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "more"}
+              onClick={() => toggleToolbarMenu("more")}
+              title={m.reader_more()}
+              aria-label={m.reader_more()}
+            >
+              <MoreHorizontal size={17} aria-hidden="true" />
+            </button>
+            {openMenu === "more" && (
+              <div
+                className="reader-popover reader-popover-more"
+                role="menu"
+                aria-label={m.reader_more()}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={busy}
+                  className={`reader-menu-item ${article.entry.is_starred ? "is-starred" : ""}`}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void performWrite(() =>
+                      setEntryFlag(
+                        article.entry.id,
+                        "is_starred",
+                        !article.entry.is_starred,
+                      ),
+                    );
+                  }}
+                >
+                  <Star
+                    size={15}
+                    fill={article.entry.is_starred ? "currentColor" : "none"}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {article.entry.is_starred
+                      ? m.library_unstar()
+                      : m.library_star()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={busy}
+                  className="reader-menu-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void performWrite(() =>
+                      setEntryFlag(
+                        article.entry.id,
+                        "is_read",
+                        !article.entry.is_read,
+                      ),
+                    );
+                  }}
+                >
+                  <Check size={15} aria-hidden="true" />
+                  <span>
+                    {article.entry.is_read
+                      ? m.library_mark_unread()
+                      : m.library_mark_read()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={busy}
+                  className="reader-menu-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void performWrite(() =>
+                      setEntryFlag(
+                        article.entry.id,
+                        "is_archived",
+                        !article.entry.is_archived,
+                      ),
+                    );
+                  }}
+                >
+                  <Archive size={15} aria-hidden="true" />
+                  <span>
+                    {article.entry.is_archived
+                      ? m.library_unarchive()
+                      : m.library_archive()}
+                  </span>
+                </button>
+                <div className="reader-popover-divider" aria-hidden="true" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-menu-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setDraft(article.note?.body ?? "");
+                    setComposer("article");
+                  }}
+                >
+                  <FileText size={15} aria-hidden="true" />
+                  <span>{m.reader_article_note()}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-menu-item"
+                  onClick={() => void copyOriginalUrl()}
+                >
+                  {copiedLink ? (
+                    <Check size={15} aria-hidden="true" />
+                  ) : (
+                    <Link2 size={15} aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedLink ? m.reader_copied() : m.reader_copy_link()}
+                  </span>
+                </button>
+                <a
+                  role="menuitem"
+                  className="reader-menu-item"
+                  href={article.entry.canonical_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>{m.library_open_original()}</span>
+                </a>
+              </div>
+            )}
+          </div>
+
+          <span className="reader-toolbar-sep" aria-hidden="true" />
+
           <button
             className={`icon-button ${panel ? "is-active" : ""}`}
             type="button"
@@ -560,79 +1260,19 @@ export function LibraryReader({
           >
             <PanelRight size={17} aria-hidden="true" />
           </button>
-          <button
-            className={`icon-button ${article.entry.is_read ? "is-active" : ""}`}
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void performWrite(() =>
-                setEntryFlag(
-                  article.entry.id,
-                  "is_read",
-                  !article.entry.is_read,
-                ),
-              )
-            }
-            title={
-              article.entry.is_read
-                ? m.library_mark_unread()
-                : m.library_mark_read()
-            }
-            aria-label={
-              article.entry.is_read
-                ? m.library_mark_unread()
-                : m.library_mark_read()
-            }
-          >
-            <Check size={17} aria-hidden="true" />
-          </button>
-          <button
-            className={`icon-button ${article.entry.is_archived ? "is-active" : ""}`}
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void performWrite(() =>
-                setEntryFlag(
-                  article.entry.id,
-                  "is_archived",
-                  !article.entry.is_archived,
-                ),
-              )
-            }
-            title={
-              article.entry.is_archived
-                ? m.library_unarchive()
-                : m.library_archive()
-            }
-            aria-label={
-              article.entry.is_archived
-                ? m.library_unarchive()
-                : m.library_archive()
-            }
-          >
-            <Archive size={16} aria-hidden="true" />
-          </button>
-          <a
-            className="icon-button"
-            href={article.entry.canonical_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={m.library_open_original()}
-            aria-label={m.library_open_original()}
-          >
-            <ExternalLink size={15} aria-hidden="true" />
-          </a>
-          <ThemeToggle />
         </div>
+
         <div className="reader-progress-bar" aria-hidden="true">
           <span style={{ width: `${Math.round(scrollProgress * 100)}%` }} />
         </div>
       </header>
+
       {writeError != null && (
         <p className="form-notice" role="alert">
           {errorMessage(writeError)}
         </p>
       )}
+
       <div className="reader-content-area">
         <div
           className="reader-scroll"
@@ -673,11 +1313,8 @@ export function LibraryReader({
               )}
               <h1>{article.entry.title || m.library_untitled()}</h1>
               <div className="reader-byline">
-                <span>
-                  {article.entry.author ||
-                    source.hostname.replace(/^www\./, "")}
-                </span>
-                <span>{date}</span>
+                <span>{article.entry.author || hostname}</span>
+                {displayDate && <span>{displayDate}</span>}
                 <span>
                   {m.reader_minutes({ minutes: String(readingMinutes) })}
                 </span>
@@ -763,11 +1400,27 @@ export function LibraryReader({
               article={article}
               folders={folders}
               tags={tags}
+              hostname={hostname}
+              publishedDate={publishedDate}
+              savedDate={savedDate}
               readingMinutes={readingMinutes}
+              wordCount={wordCount}
+              scrollProgress={scrollProgress}
+              copiedLink={copiedLink}
               panel={panel}
               onPanel={selectPanel}
               headings={headings}
               onClose={() => setPanel(null)}
+              onCopyLink={() => void copyOriginalUrl()}
+              onOpenOrganize={() => {
+                if (
+                  typeof window !== "undefined" &&
+                  window.innerWidth <= 1024
+                ) {
+                  setPanel(null);
+                }
+                setOpenMenu("organize");
+              }}
               onLocate={(index) => {
                 contentRef.current
                   ?.querySelector(`[data-reader-block="${index}"]`)
@@ -843,11 +1496,19 @@ function ReaderPanel({
   article,
   folders,
   tags,
+  hostname,
+  publishedDate,
+  savedDate,
   readingMinutes,
+  wordCount,
+  scrollProgress,
+  copiedLink,
   panel,
   onPanel,
   headings,
   onClose,
+  onCopyLink,
+  onOpenOrganize,
   onLocate,
   onArticleNote,
   onEditThought,
@@ -857,11 +1518,19 @@ function ReaderPanel({
   article: LibraryArticle;
   folders: NormalizedFolder[];
   tags: NormalizedTag[];
+  hostname: string;
+  publishedDate?: string;
+  savedDate?: string;
   readingMinutes: number;
+  wordCount: number;
+  scrollProgress: number;
+  copiedLink: boolean;
   panel: "info" | "notes" | "outline";
   onPanel: (panel: "info" | "notes" | "outline") => void;
   headings: Array<{ level: number; title: string; index: number }>;
   onClose: () => void;
+  onCopyLink: () => void;
+  onOpenOrganize: () => void;
   onLocate: (index: number) => void;
   onArticleNote: () => void;
   onEditThought: (mark: Mark) => void;
@@ -869,6 +1538,17 @@ function ReaderPanel({
   onChangeColor: (mark: Mark, color: MarkColor) => void;
 }) {
   const notes = article.marks.filter((mark) => mark.has_highlight || mark.note);
+  const highlightsCount = article.marks.filter(
+    (mark) => mark.has_highlight,
+  ).length;
+  const thoughtsCount = article.marks.filter((mark) =>
+    Boolean(mark.note?.trim()),
+  ).length;
+  const hasArticleNote = Boolean(article.note?.body?.trim());
+  const progressPct = Math.round(
+    Math.max(0, Math.min(1, scrollProgress)) * 100,
+  );
+
   return (
     <aside className="reader-panel">
       <div className="reader-panel-head">
@@ -907,40 +1587,165 @@ function ReaderPanel({
           <X size={16} />
         </button>
       </div>
+
       {panel === "info" && (
-        <div className="reader-panel-body">
-          <h2>{m.reader_information()}</h2>
-          <dl>
-            <dt>{m.reader_source()}</dt>
-            <dd>
-              <a
-                href={article.entry.canonical_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="reader-info-link"
-              >
-                {new URL(article.entry.canonical_url).hostname.replace(
-                  /^www\./,
-                  "",
+        <div className="reader-panel-body reader-info-body">
+          <section className="reader-info-hero">
+            {article.entry.cover_url && (
+              <div className="reader-info-cover-wrap">
+                <img
+                  className="reader-info-cover"
+                  src={article.entry.cover_url}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            )}
+            <div className="reader-info-hero-copy">
+              <h2 className="reader-info-title">
+                {article.entry.title || m.library_untitled()}
+              </h2>
+              <div className="reader-info-statuses" aria-label={m.reader_info_status()}>
+                <span
+                  className={`reader-status-pill ${article.entry.is_read ? "is-read" : "is-unread"}`}
+                >
+                  {article.entry.is_read
+                    ? m.reader_status_read()
+                    : m.reader_status_unread()}
+                </span>
+                {article.entry.is_starred && (
+                  <span className="reader-status-pill is-starred">
+                    <Star size={11} fill="currentColor" aria-hidden="true" />
+                    {m.reader_status_starred()}
+                  </span>
                 )}
-              </a>
-            </dd>
-            <dt>{m.reader_reading_time()}</dt>
-            <dd>
-              {m.reader_minutes({
-                minutes: String(readingMinutes),
-              })}
-            </dd>
-            <dt>{m.reader_highlights_count()}</dt>
-            <dd>{notes.length}</dd>
-          </dl>
-          {folders.length > 0 && (
-            <div className="reader-panel-taxonomy">
-              <h3>{m.library_folders()}</h3>
+                {article.entry.is_archived && (
+                  <span className="reader-status-pill is-archived">
+                    <Archive size={11} aria-hidden="true" />
+                    {m.reader_status_archived()}
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="reader-info-card reader-info-progress">
+            <div className="reader-info-progress-head">
+              <span>{m.reader_info_progress()}</span>
+              <strong>{progressPct}%</strong>
+            </div>
+            <div className="reader-info-progress-track" aria-hidden="true">
+              <span style={{ width: `${progressPct}%` }} />
+            </div>
+          </section>
+
+          <section className="reader-info-stats">
+            <button
+              type="button"
+              className="reader-info-stat"
+              onClick={() => onPanel("notes")}
+            >
+              <strong>{highlightsCount}</strong>
+              <span>{m.reader_info_highlights()}</span>
+            </button>
+            <button
+              type="button"
+              className="reader-info-stat"
+              onClick={() => onPanel("notes")}
+            >
+              <strong>{thoughtsCount}</strong>
+              <span>{m.reader_info_thoughts()}</span>
+            </button>
+            <button
+              type="button"
+              className="reader-info-stat"
+              onClick={onArticleNote}
+            >
+              <strong>
+                {hasArticleNote
+                  ? m.reader_info_note_saved()
+                  : m.reader_info_note_empty()}
+              </strong>
+              <span>{m.reader_info_note()}</span>
+            </button>
+          </section>
+
+          {article.entry.summary && (
+            <section className="reader-info-section">
+              <h3 className="reader-info-section-title">
+                {m.reader_info_summary()}
+              </h3>
+              <p className="reader-info-summary-text">
+                {article.entry.summary}
+              </p>
+            </section>
+          )}
+
+          <section className="reader-info-section">
+            <h3 className="reader-info-section-title">
+              {m.reader_info_details()}
+            </h3>
+            <dl className="reader-info-dl">
+              <div className="reader-info-row">
+                <dt>{m.reader_info_author()}</dt>
+                <dd>
+                  {article.entry.author || m.reader_info_author_unknown()}
+                </dd>
+              </div>
+              {hostname && (
+                <div className="reader-info-row">
+                  <dt>{m.reader_source()}</dt>
+                  <dd>{hostname}</dd>
+                </div>
+              )}
+              {publishedDate && (
+                <div className="reader-info-row">
+                  <dt>{m.reader_info_published()}</dt>
+                  <dd>{publishedDate}</dd>
+                </div>
+              )}
+              {savedDate && (
+                <div className="reader-info-row">
+                  <dt>{m.reader_info_saved()}</dt>
+                  <dd>{savedDate}</dd>
+                </div>
+              )}
+              <div className="reader-info-row">
+                <dt>{m.reader_info_words()}</dt>
+                <dd>
+                  {m.reader_info_words_value({
+                    count: wordCount.toLocaleString(),
+                  })}
+                </dd>
+              </div>
+              <div className="reader-info-row">
+                <dt>{m.reader_reading_time()}</dt>
+                <dd>
+                  {m.reader_minutes({ minutes: String(readingMinutes) })}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="reader-info-section">
+            <div className="reader-info-section-head">
+              <h3 className="reader-info-section-title">
+                {m.reader_organize()}
+              </h3>
+              <button
+                type="button"
+                className="reader-info-inline-action"
+                onClick={onOpenOrganize}
+              >
+                {m.reader_info_manage_taxonomy()}
+              </button>
+            </div>
+            {folders.length > 0 || tags.length > 0 ? (
               <div className="reader-taxonomy">
                 {folders.map((item) => (
                   <span
-                    key={item.id}
+                    key={`if-${item.id}`}
                     className="library-chip library-chip-folder"
                   >
                     <Folder
@@ -951,15 +1756,11 @@ function ReaderPanel({
                     <span>{item.name}</span>
                   </span>
                 ))}
-              </div>
-            </div>
-          )}
-          {tags.length > 0 && (
-            <div className="reader-panel-taxonomy">
-              <h3>{m.library_tags()}</h3>
-              <div className="reader-taxonomy">
                 {tags.map((item) => (
-                  <span key={item.id} className="library-chip library-chip-tag">
+                  <span
+                    key={`it-${item.id}`}
+                    className="library-chip library-chip-tag"
+                  >
                     <Hash
                       size={11}
                       style={item.color ? { color: item.color } : undefined}
@@ -969,10 +1770,57 @@ function ReaderPanel({
                   </span>
                 ))}
               </div>
+            ) : (
+              <p className="reader-info-empty-copy">
+                {m.reader_info_no_taxonomy()}
+              </p>
+            )}
+          </section>
+
+          <section className="reader-info-section">
+            <h3 className="reader-info-section-title">
+              {m.reader_info_original_url()}
+            </h3>
+            <div className="reader-info-url-box">
+              <a
+                href={article.entry.canonical_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="reader-info-url-text"
+                title={article.entry.canonical_url}
+              >
+                {article.entry.canonical_url}
+              </a>
+              <div className="reader-info-url-actions">
+                <button
+                  type="button"
+                  className="reader-info-url-btn"
+                  onClick={onCopyLink}
+                >
+                  {copiedLink ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedLink ? m.reader_copied() : m.reader_copy()}
+                  </span>
+                </button>
+                <a
+                  href={article.entry.canonical_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="reader-info-url-btn"
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                  <span>{m.library_open_original()}</span>
+                </a>
+              </div>
             </div>
-          )}
+          </section>
         </div>
       )}
+
       {panel === "outline" && (
         <div className="reader-panel-body">
           {headings.length ? (
@@ -992,6 +1840,7 @@ function ReaderPanel({
           )}
         </div>
       )}
+
       {panel === "notes" && (
         <div className="reader-panel-body">
           <button
