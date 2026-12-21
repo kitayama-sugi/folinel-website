@@ -37,7 +37,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type RefObject,
 } from "react";
 import { errorMessage } from "../../lib/api";
@@ -73,88 +72,18 @@ import {
   type NormalizedTag,
 } from "./model";
 import * as m from "../../paraglide/messages.js";
+import {
+  appearanceCssVars,
+  DEFAULT_APPEARANCE,
+  isDefaultReaderAppearance,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
+  readStoredAppearance,
+  writeStoredAppearance,
+  type ReaderAppearance,
+} from "./preferences";
 
-type ReaderFontFamily = "sans" | "serif" | "mono";
-type ReaderLineHeight = "compact" | "standard" | "relaxed";
-type ReaderWidth = "narrow" | "standard" | "wide";
 type ReaderToolbarMenu = "folder" | "tags" | "appearance" | "more" | null;
-
-interface ReaderAppearance {
-  font: ReaderFontFamily;
-  size: number;
-  lineHeight: ReaderLineHeight;
-  width: ReaderWidth;
-}
-
-const APPEARANCE_STORAGE_KEY = "lateron.reader.appearance.v1";
-const DEFAULT_APPEARANCE: ReaderAppearance = {
-  font: "sans",
-  size: 17,
-  lineHeight: "standard",
-  width: "standard",
-};
-const MIN_FONT_SIZE = 14;
-const MAX_FONT_SIZE = 24;
-
-function readStoredAppearance(): ReaderAppearance {
-  if (typeof window === "undefined") return DEFAULT_APPEARANCE;
-  try {
-    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
-    if (!raw) return DEFAULT_APPEARANCE;
-    const parsed = JSON.parse(raw) as Partial<ReaderAppearance>;
-    const font: ReaderFontFamily =
-      parsed.font === "serif" || parsed.font === "mono" ? parsed.font : "sans";
-    const size =
-      typeof parsed.size === "number" && Number.isFinite(parsed.size)
-        ? Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(parsed.size)))
-        : DEFAULT_APPEARANCE.size;
-    const lineHeight: ReaderLineHeight =
-      parsed.lineHeight === "compact" || parsed.lineHeight === "relaxed"
-        ? parsed.lineHeight
-        : "standard";
-    const width: ReaderWidth =
-      parsed.width === "narrow" || parsed.width === "wide"
-        ? parsed.width
-        : "standard";
-    return { font, size, lineHeight, width };
-  } catch {
-    return DEFAULT_APPEARANCE;
-  }
-}
-
-function writeStoredAppearance(next: ReaderAppearance): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* Ignore storage errors */
-  }
-}
-
-function appearanceCssVars(appearance: ReaderAppearance): CSSProperties {
-  const fontMap: Record<ReaderFontFamily, string> = {
-    sans: "var(--font-sans)",
-    serif:
-      '"Noto Serif SC", "Songti SC", "Source Han Serif SC", Georgia, "Times New Roman", serif',
-    mono: 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
-  };
-  const lineMap: Record<ReaderLineHeight, string> = {
-    compact: "1.6",
-    standard: "1.82",
-    relaxed: "2.05",
-  };
-  const widthMap: Record<ReaderWidth, string> = {
-    narrow: "600px",
-    standard: "700px",
-    wide: "840px",
-  };
-  return {
-    "--reader-font": fontMap[appearance.font],
-    "--reader-size": `${appearance.size}px`,
-    "--reader-lh": lineMap[appearance.lineHeight],
-    "--reader-width": widthMap[appearance.width],
-  } as CSSProperties;
-}
 
 function formatDateValue(raw: unknown): string | undefined {
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
@@ -427,6 +356,7 @@ export function LibraryReader({
     Math.max(0, Math.min(1, article.position?.progress ?? 0)),
   );
   const [titleReveal, setTitleReveal] = useState(0);
+  const [mobileDockVisible, setMobileDockVisible] = useState(true);
   const [selection, setSelection] = useState<{
     quote: string;
     anchors: Anchor[];
@@ -465,12 +395,7 @@ export function LibraryReader({
     [],
   );
 
-  const isDefaultAppearance =
-    appearance.font === DEFAULT_APPEARANCE.font &&
-    appearance.size === DEFAULT_APPEARANCE.size &&
-    appearance.lineHeight === DEFAULT_APPEARANCE.lineHeight &&
-    appearance.width === DEFAULT_APPEARANCE.width;
-
+  const isDefaultAppearance = isDefaultReaderAppearance(appearance);
   const performWrite = useCallback(
     async (operation: () => Promise<unknown>) => {
       if (writing.current) return false;
@@ -523,8 +448,32 @@ export function LibraryReader({
     setTitleReveal(computeReveal(scroll.scrollTop));
     const token = getSessionToken();
     let timer: number | undefined;
+    let lastTop = scroll.scrollTop;
+    let scrollDelta = 0;
     const onScroll = () => {
-      setTitleReveal(computeReveal(scroll.scrollTop));
+      const currentTop = scroll.scrollTop;
+      setTitleReveal(computeReveal(currentTop));
+      const maxScroll = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+      if (currentTop <= 48 || maxScroll - currentTop <= 48) {
+        scrollDelta = 0;
+        setMobileDockVisible(true);
+      } else {
+        const delta = currentTop - lastTop;
+        if (delta > 0) {
+          scrollDelta = scrollDelta > 0 ? scrollDelta + delta : delta;
+          if (scrollDelta > 28) {
+            setMobileDockVisible(false);
+            scrollDelta = 0;
+          }
+        } else if (delta < 0) {
+          scrollDelta = scrollDelta < 0 ? scrollDelta + delta : delta;
+          if (scrollDelta < -16) {
+            setMobileDockVisible(true);
+            scrollDelta = 0;
+          }
+        }
+      }
+      lastTop = currentTop;
       const progress =
         scroll.scrollHeight <= scroll.clientHeight
           ? 1
@@ -746,7 +695,7 @@ export function LibraryReader({
           {onSelectArticle && (
             <>
               <button
-                className="icon-button"
+                className="icon-button reader-desktop-only"
                 type="button"
                 disabled={!prevArticle}
                 onClick={() => {
@@ -764,7 +713,7 @@ export function LibraryReader({
                 <ChevronUp size={16} aria-hidden="true" />
               </button>
               <button
-                className="icon-button"
+                className="icon-button reader-desktop-only"
                 type="button"
                 disabled={!nextArticle}
                 onClick={() => {
@@ -799,9 +748,12 @@ export function LibraryReader({
         </div>
 
         <div className="reader-toolbar-actions">
-          <div className="reader-popover-anchor" data-reader-popover-root>
+          <div
+            className="reader-popover-anchor reader-desktop-only-anchor"
+            data-reader-popover-root
+          >
             <button
-              className={`icon-button ${openMenu === "folder" ? "is-active" : ""}`}
+              className={`icon-button reader-desktop-only ${openMenu === "folder" ? "is-active" : ""}`}
               type="button"
               aria-haspopup="dialog"
               aria-expanded={openMenu === "folder"}
@@ -889,9 +841,12 @@ export function LibraryReader({
             )}
           </div>
 
-          <div className="reader-popover-anchor" data-reader-popover-root>
+          <div
+            className="reader-popover-anchor reader-desktop-only-anchor"
+            data-reader-popover-root
+          >
             <button
-              className={`icon-button ${openMenu === "tags" ? "is-active" : ""}`}
+              className={`icon-button reader-desktop-only ${openMenu === "tags" ? "is-active" : ""}`}
               type="button"
               aria-haspopup="dialog"
               aria-expanded={openMenu === "tags"}
@@ -956,9 +911,12 @@ export function LibraryReader({
             )}
           </div>
 
-          <div className="reader-popover-anchor" data-reader-popover-root>
+          <div
+            className="reader-popover-anchor reader-desktop-only-anchor"
+            data-reader-popover-root
+          >
             <button
-              className={`icon-button ${openMenu === "appearance" ? "is-active" : ""}`}
+              className={`icon-button reader-desktop-only ${openMenu === "appearance" ? "is-active" : ""}`}
               type="button"
               aria-haspopup="dialog"
               aria-expanded={openMenu === "appearance"}
@@ -1302,13 +1260,16 @@ export function LibraryReader({
             )}
           </div>
 
-          <span className="reader-toolbar-sep" aria-hidden="true" />
+          <span
+            className="reader-toolbar-sep reader-desktop-only"
+            aria-hidden="true"
+          />
 
           <button
-            className={`icon-button ${panel ? "is-active" : ""}`}
-            type="button"
+            className={`icon-button reader-desktop-only ${panel ? "is-active" : ""}`}
             onClick={togglePanel}
             aria-expanded={panel !== null}
+            type="button"
             title={m.reader_panel_toggle()}
             aria-label={m.reader_panel_toggle()}
           >
@@ -1332,6 +1293,17 @@ export function LibraryReader({
           className="reader-scroll"
           ref={scrollRef}
           onMouseUp={syncSelection}
+          onClick={(event) => {
+            if (mobileDockVisible || openMenu) return;
+            const target = event.target as HTMLElement | null;
+            if (
+              target?.closest("a, button, input, textarea, select, label") ||
+              window.getSelection()?.toString()
+            ) {
+              return;
+            }
+            setMobileDockVisible(true);
+          }}
         >
           <article className="reader-article" ref={contentRef}>
             <header className="reader-article-header">
@@ -1443,6 +1415,83 @@ export function LibraryReader({
             </div>
           )}
         </div>
+        <nav
+          className={`reader-mobile-dock ${
+            !selection &&
+            !panel &&
+            (mobileDockVisible ||
+              openMenu === "appearance" ||
+              openMenu === "folder" ||
+              openMenu === "tags")
+              ? ""
+              : "is-hidden"
+          }`}
+          aria-label={m.reader_more()}
+          data-reader-popover-root
+        >
+          {onSelectArticle && (
+            <>
+              <button
+                className="reader-dock-btn"
+                type="button"
+                disabled={!prevArticle}
+                onClick={() => {
+                  if (!prevArticle) return;
+                  setOpenMenu(null);
+                  onSelectArticle(prevArticle.id);
+                }}
+                title={
+                  prevArticle
+                    ? `${m.reader_prev_article()} · ${prevArticle.title}`
+                    : m.reader_prev_article()
+                }
+                aria-label={m.reader_prev_article()}
+              >
+                <ChevronUp size={19} aria-hidden="true" />
+              </button>
+              <button
+                className="reader-dock-btn"
+                type="button"
+                disabled={!nextArticle}
+                onClick={() => {
+                  if (!nextArticle) return;
+                  setOpenMenu(null);
+                  onSelectArticle(nextArticle.id);
+                }}
+                title={
+                  nextArticle
+                    ? `${m.reader_next_article()} · ${nextArticle.title}`
+                    : m.reader_next_article()
+                }
+                aria-label={m.reader_next_article()}
+              >
+                <ChevronDown size={19} aria-hidden="true" />
+              </button>
+              <span className="reader-dock-sep" aria-hidden="true" />
+            </>
+          )}
+          <button
+            className={`reader-dock-btn ${openMenu === "appearance" ? "is-active" : ""}`}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={openMenu === "appearance"}
+            onClick={() => toggleToolbarMenu("appearance")}
+            title={m.reader_appearance()}
+            aria-label={m.reader_appearance()}
+          >
+            <Type size={18} aria-hidden="true" />
+          </button>
+          <button
+            className={`reader-dock-btn ${panel ? "is-active" : ""}`}
+            type="button"
+            onClick={togglePanel}
+            aria-expanded={panel !== null}
+            title={m.reader_panel_toggle()}
+            aria-label={m.reader_panel_toggle()}
+          >
+            <PanelRight size={18} aria-hidden="true" />
+          </button>
+        </nav>
         {panel && (
           <>
             <div

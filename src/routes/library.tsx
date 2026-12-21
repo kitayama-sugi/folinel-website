@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArrowUpDown,
@@ -15,12 +15,14 @@ import {
   Inbox,
   Library as LibraryIcon,
   List as ListIcon,
+  LogOut,
   PanelLeft,
   PanelLeftClose,
   Pencil,
   Plus,
   RefreshCw,
   Search,
+  Settings,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -40,8 +42,10 @@ import {
 import { BrandLogo } from "../components/BrandLogo";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { currentMembership, getMemberships } from "../features/account/api";
+import { signOut } from "../features/auth/api";
 import { useNavAccount } from "../features/auth/hooks";
-import { useSessionToken } from "../features/auth/session";
+import { setSessionToken, useSessionToken } from "../features/auth/session";
 import {
   createFolder,
   createTag,
@@ -65,16 +69,24 @@ import {
   type LibrarySort,
   type LibraryViewMode,
 } from "../features/library/model";
+import {
+  LibraryPreferencesModal,
+  SignOutConfirmModal,
+} from "../features/library/PreferencesModal";
+import {
+  readStoredSort,
+  readStoredViewMode,
+  writeStoredSort,
+  writeStoredViewMode,
+} from "../features/library/preferences";
 import { LibraryReader } from "../features/library/reader";
 import {
   TaxonomyModal,
   type TaxonomyModalState,
 } from "../features/library/TaxonomyModal";
-import { errorMessage } from "../lib/api";
+import { ApiError, errorMessage } from "../lib/api";
 import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
-
-const VIEW_MODE_KEY = "lateron.library.view-mode.v1";
 
 type OpenMenuState = {
   kind: "folder" | "tag";
@@ -101,16 +113,6 @@ export const Route = createFileRoute("/library")({
   component: LibraryRoute,
 });
 
-function readStoredViewMode(): LibraryViewMode {
-  if (typeof window === "undefined") return "grid";
-  try {
-    return window.localStorage.getItem(VIEW_MODE_KEY) === "list"
-      ? "list"
-      : "grid";
-  } catch {
-    return "grid";
-  }
-}
 function useMasonryColumnCount(): [
   (node: HTMLElement | null) => void,
   number,
@@ -203,6 +205,9 @@ function LibraryPage({ token }: { token: string | null }) {
   );
   const [taxonomyBusy, setTaxonomyBusy] = useState(false);
   const [taxonomyError, setTaxonomyError] = useState<unknown>();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
@@ -213,17 +218,50 @@ function LibraryPage({ token }: { token: string | null }) {
   const isOnline = useOnlineStatus();
   useEffect(() => {
     setViewMode(readStoredViewMode());
+    setSort(readStoredSort());
   }, []);
 
   const updateViewMode = useCallback((next: LibraryViewMode) => {
     setViewMode(next);
-    try {
-      window.localStorage.setItem(VIEW_MODE_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
+    writeStoredViewMode(next);
   }, []);
 
+  const updateSort = useCallback((next: LibrarySort) => {
+    setSort(next);
+    writeStoredSort(next);
+  }, []);
+
+  const memberships = useQuery({
+    queryKey: ["account", "memberships"],
+    queryFn: ({ signal }) => getMemberships(signal),
+    enabled: Boolean(token),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const membership = currentMembership(memberships.data);
+  const planIsPaid = membership.label !== "Free";
+  const planLabel = memberships.data
+    ? planIsPaid
+      ? membership.label
+      : m.library_plan_free()
+    : "—";
+
+  const logout = useMutation({
+    mutationFn: async () => {
+      try {
+        await signOut();
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401)) throw error;
+      }
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["account"] }),
+        queryClient.cancelQueries({ queryKey: ["library"] }),
+      ]);
+      queryClient.removeQueries({ queryKey: ["account"] });
+      queryClient.removeQueries({ queryKey: ["library"] });
+      setSessionToken(null);
+    },
+  });
   const library = useQuery({
     queryKey: ["library", token],
     queryFn: ({ signal }) => loadLibrary(signal),
@@ -292,21 +330,46 @@ function LibraryPage({ token }: { token: string | null }) {
   }, [mobileFilterOpen]);
 
   useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handlePointerDown = (event: globalThis.MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-account-menu-root]")) return;
+      setAccountMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
     if (mobileSearchOpen) {
       mobileSearchInputRef.current?.focus();
     }
   }, [mobileSearchOpen]);
 
   useEffect(() => {
+    const modalOpen =
+      Boolean(taxonomyModal) || preferencesOpen || signOutConfirmOpen;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && mobileDrawerOpen && !taxonomyModal) {
+      if (
+        event.key === "Escape" &&
+        mobileDrawerOpen &&
+        !modalOpen &&
+        !accountMenuOpen
+      ) {
         setMobileDrawerOpen(false);
         return;
       }
       if (
         event.key === "/" &&
         !read &&
-        !taxonomyModal &&
+        !modalOpen &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey
@@ -327,8 +390,14 @@ function LibraryPage({ token }: { token: string | null }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileDrawerOpen, read, taxonomyModal]);
-
+  }, [
+    accountMenuOpen,
+    mobileDrawerOpen,
+    preferencesOpen,
+    read,
+    signOutConfirmOpen,
+    taxonomyModal,
+  ]);
   const index = useMemo(() => buildLibraryIndex(library.data), [library.data]);
 
   const activeFolder = folder ? index.folderById.get(folder) : undefined;
@@ -1014,12 +1083,64 @@ function LibraryPage({ token }: { token: string | null }) {
           </section>
         </nav>
 
-        <div className="library-sidebar-foot">
+        <div className="library-sidebar-foot" data-account-menu-root>
+          {accountMenuOpen && (
+            <div
+              className="library-account-menu"
+              role="menu"
+              aria-label={m.library_account_menu_aria()}
+            >
+              <div className="library-account-menu-head">
+                <span
+                  className="library-account-menu-email"
+                  title={email ?? m.nav_account()}
+                >
+                  {email ?? m.nav_account()}
+                </span>
+                <span
+                  className={`library-plan-badge ${planIsPaid ? "is-paid" : ""}`}
+                >
+                  {planLabel}
+                </span>
+              </div>
+              <div className="library-account-menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="library-account-menu-item"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setMobileDrawerOpen(false);
+                  setPreferencesOpen(true);
+                }}
+              >
+                <Settings size={15} aria-hidden="true" />
+                <span>{m.library_preferences()}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="library-account-menu-item is-danger"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setMobileDrawerOpen(false);
+                  logout.reset();
+                  setSignOutConfirmOpen(true);
+                }}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>{m.account_logout()}</span>
+              </button>
+            </div>
+          )}
           <div className="library-account-row">
-            <Link
-              to="/account"
-              className="library-account-card"
+            <button
+              type="button"
+              className={`library-account-card ${accountMenuOpen ? "is-open" : ""}`}
               title={email ?? m.nav_account()}
+              aria-haspopup="menu"
+              aria-expanded={accountMenuOpen}
+              onClick={() => setAccountMenuOpen((open) => !open)}
             >
               <span className="library-account-avatar" aria-hidden="true">
                 {email ? accountInitial : <UserRound size={13} />}
@@ -1027,7 +1148,7 @@ function LibraryPage({ token }: { token: string | null }) {
               <span className="library-account-email">
                 {email ?? m.nav_account()}
               </span>
-            </Link>
+            </button>
             <button
               type="button"
               className={`library-sync-pill is-${syncStatus}`}
@@ -1039,10 +1160,6 @@ function LibraryPage({ token }: { token: string | null }) {
               <span className="library-sync-dot" aria-hidden="true" />
               <span>{syncLabel}</span>
             </button>
-          </div>
-          <div className="library-sidebar-tools">
-            <ThemeToggle />
-            <LanguageSwitcher placement="up" />
           </div>
         </div>
       </aside>
@@ -1108,7 +1225,9 @@ function LibraryPage({ token }: { token: string | null }) {
               <select
                 className="library-sort"
                 value={sort}
-                onChange={(event) => setSort(event.target.value as LibrarySort)}
+                onChange={(event) =>
+                  updateSort(event.target.value as LibrarySort)
+                }
                 aria-label={m.library_sort()}
               >
                 <option value="newest">{m.library_sort_newest()}</option>
@@ -1238,7 +1357,7 @@ function LibraryPage({ token }: { token: string | null }) {
                           aria-checked={sort === option.id}
                           className={`library-popover-option ${sort === option.id ? "is-selected" : ""}`}
                           onClick={() => {
-                            setSort(option.id);
+                            updateSort(option.id);
                             setMobileFilterOpen(false);
                           }}
                         >
@@ -1291,7 +1410,7 @@ function LibraryPage({ token }: { token: string | null }) {
                         className="library-popover-reset"
                         onClick={() => {
                           clearAllFilters();
-                          setSort("newest");
+                          updateSort("newest");
                           setMobileFilterOpen(false);
                         }}
                       >
@@ -1554,6 +1673,30 @@ function LibraryPage({ token }: { token: string | null }) {
               },
             )
           }
+        />
+      )}
+      {preferencesOpen && (
+        <LibraryPreferencesModal
+          email={email}
+          planLabel={planLabel}
+          planIsPaid={planIsPaid}
+          planExpiresAt={membership.expiresAt}
+          viewMode={viewMode}
+          sort={sort}
+          onChangeViewMode={updateViewMode}
+          onChangeSort={updateSort}
+          onClose={() => setPreferencesOpen(false)}
+        />
+      )}
+
+      {signOutConfirmOpen && (
+        <SignOutConfirmModal
+          busy={logout.isPending}
+          error={logout.error}
+          onClose={() => {
+            if (!logout.isPending) setSignOutConfirmOpen(false);
+          }}
+          onConfirm={() => logout.mutate()}
         />
       )}
     </div>
