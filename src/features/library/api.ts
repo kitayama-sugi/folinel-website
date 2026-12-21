@@ -260,6 +260,92 @@ export async function writeLibraryOperation(
   if (!response || typeof response.changed !== "boolean") invalidResponse();
   return response;
 }
+export async function writeTaxonomyOperation(
+  operation: Record<string, unknown>,
+) {
+  const response = await syncRequest<{ changed: boolean }>(
+    "/api/v1/account/library/crdt/extension",
+    { operation: { time: savedMicros(), ...operation } },
+  );
+  if (!response || typeof response.changed !== "boolean") invalidResponse();
+  return response;
+}
+
+export function createFolder(name: string, parentId?: string | null) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return Promise.reject(
+      new ApiError(m.library_folder_name_placeholder(), 400, "INVALID_NAME"),
+    );
+  }
+  return writeTaxonomyOperation({
+    type: "folderCreate",
+    id: crypto.randomUUID(),
+    name: trimmed,
+    parentId: parentId ?? null,
+  });
+}
+
+export function updateFolder(
+  id: string,
+  name: string,
+  parentId?: string | null,
+) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return Promise.reject(
+      new ApiError(m.library_folder_name_placeholder(), 400, "INVALID_NAME"),
+    );
+  }
+  return writeTaxonomyOperation({
+    type: "folderUpdate",
+    id,
+    name: trimmed,
+    ...(parentId !== undefined ? { parentId } : {}),
+  });
+}
+
+export function deleteFolder(id: string) {
+  return writeTaxonomyOperation({
+    type: "folderDelete",
+    id,
+  });
+}
+
+export function createTag(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return Promise.reject(
+      new ApiError(m.library_tag_name_placeholder(), 400, "INVALID_NAME"),
+    );
+  }
+  return writeTaxonomyOperation({
+    type: "tagCreate",
+    id: crypto.randomUUID(),
+    name: trimmed,
+  });
+}
+
+export function updateTag(id: string, name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return Promise.reject(
+      new ApiError(m.library_tag_name_placeholder(), 400, "INVALID_NAME"),
+    );
+  }
+  return writeTaxonomyOperation({
+    type: "tagUpdate",
+    id,
+    name: trimmed,
+  });
+}
+
+export function deleteTag(id: string) {
+  return writeTaxonomyOperation({
+    type: "tagDelete",
+    id,
+  });
+}
 
 export function setEntryFlag(
   entry: string,

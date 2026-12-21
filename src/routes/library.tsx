@@ -8,16 +8,21 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
+  FolderPlus,
   Hash,
   Inbox,
   LayoutGrid,
   Library as LibraryIcon,
   List as ListIcon,
+  MoreHorizontal,
   PanelLeft,
   PanelLeftClose,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
   Star,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -27,6 +32,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { BrandLogo } from "../components/BrandLogo";
@@ -35,24 +41,42 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { useNavAccount } from "../features/auth/hooks";
 import { useSessionToken } from "../features/auth/session";
 import {
+  createFolder,
+  createTag,
+  deleteFolder,
+  deleteTag,
   loadLibrary,
   setEntryFlag,
+  updateFolder,
+  updateTag,
   watchLibraryEvents,
 } from "../features/library/api";
 import { LibraryItemCard } from "../features/library/LibraryItemCard";
 import {
   buildLibraryIndex,
+  descendantFolderIds,
   filterArticles,
   type LibraryFilter,
   type LibrarySort,
   type LibraryViewMode,
 } from "../features/library/model";
 import { LibraryReader } from "../features/library/reader";
+import {
+  TaxonomyModal,
+  type TaxonomyModalState,
+} from "../features/library/TaxonomyModal";
 import { errorMessage } from "../lib/api";
 import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
 
 const VIEW_MODE_KEY = "lateron.library.view-mode.v1";
+
+type OpenMenuState = {
+  kind: "folder" | "tag";
+  id: string;
+  openUp: boolean;
+  alignLeft: boolean;
+} | null;
 
 export const Route = createFileRoute("/library")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -107,8 +131,14 @@ function LibraryPage({ token }: { token: string | null }) {
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>();
 
+  const [openMenu, setOpenMenu] = useState<OpenMenuState>(null);
+  const [taxonomyModal, setTaxonomyModal] = useState<TaxonomyModalState | null>(
+    null,
+  );
+  const [taxonomyBusy, setTaxonomyBusy] = useState(false);
+  const [taxonomyError, setTaxonomyError] = useState<unknown>();
+
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const mutationRunning = useRef(false);
 
   useEffect(() => {
     setViewMode(readStoredViewMode());
@@ -141,14 +171,33 @@ function LibraryPage({ token }: { token: string | null }) {
   }, [refresh, token]);
 
   useEffect(() => {
+    if (!openMenu) return;
+    const handlePointerDown = (event: globalThis.MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-taxonomy-menu-root]")) return;
+      setOpenMenu(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenu(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenu]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && mobileDrawerOpen) {
+      if (event.key === "Escape" && mobileDrawerOpen && !taxonomyModal) {
         setMobileDrawerOpen(false);
         return;
       }
       if (
         event.key === "/" &&
         !read &&
+        !taxonomyModal &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey
@@ -169,11 +218,10 @@ function LibraryPage({ token }: { token: string | null }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileDrawerOpen, read]);
+  }, [mobileDrawerOpen, read, taxonomyModal]);
 
   const index = useMemo(() => buildLibraryIndex(library.data), [library.data]);
 
-  // If a previously selected folder or tag disappears after sync, reset cleanly.
   const activeFolder = folder ? index.folderById.get(folder) : undefined;
   const activeTag = tag ? index.tagById.get(tag) : undefined;
 
@@ -208,8 +256,7 @@ function LibraryPage({ token }: { token: string | null }) {
       field: "is_read" | "is_starred" | "is_archived",
       nextValue: boolean,
     ) => {
-      if (mutationRunning.current) return;
-      mutationRunning.current = true;
+      if (mutatingId) return;
       setMutatingId(entryId);
       setActionError(undefined);
       try {
@@ -218,12 +265,63 @@ function LibraryPage({ token }: { token: string | null }) {
       } catch (failure) {
         setActionError(failure);
       } finally {
-        mutationRunning.current = false;
         setMutatingId(null);
       }
     },
-    [refresh],
+    [mutatingId, refresh],
   );
+
+  const openTaxonomyDialog = useCallback((next: TaxonomyModalState) => {
+    setOpenMenu(null);
+    setTaxonomyError(undefined);
+    setTaxonomyModal(next);
+  }, []);
+
+  const runTaxonomyAction = useCallback(
+    async (action: () => Promise<unknown>, after?: () => void) => {
+      if (taxonomyBusy) return;
+      setTaxonomyBusy(true);
+      setTaxonomyError(undefined);
+      try {
+        await action();
+        after?.();
+        setTaxonomyModal(null);
+        refresh();
+      } catch (failure) {
+        setTaxonomyError(failure);
+      } finally {
+        setTaxonomyBusy(false);
+      }
+    },
+    [refresh, taxonomyBusy],
+  );
+
+  const toggleItemMenu = useCallback(
+    (
+      event: MouseEvent<HTMLButtonElement>,
+      kind: "folder" | "tag",
+      id: string,
+    ) => {
+      event.stopPropagation();
+      const rect = event.currentTarget.getBoundingClientRect();
+      const openUp = rect.bottom > window.innerHeight - 200;
+      const alignLeft = kind === "tag" && rect.right < 185;
+      setOpenMenu((current) => {
+        if (current && current.kind === kind && current.id === id) return null;
+        return { kind, id, openUp, alignLeft };
+      });
+    },
+    [],
+  );
+
+  const handleSidebarToggleClose = useCallback(() => {
+    setOpenMenu(null);
+    if (mobileDrawerOpen) {
+      setMobileDrawerOpen(false);
+    } else {
+      setSidebarOpen(false);
+    }
+  }, [mobileDrawerOpen]);
 
   const clearAllFilters = useCallback(() => {
     setFilter("all");
@@ -356,21 +454,13 @@ function LibraryPage({ token }: { token: string | null }) {
         <div className="library-sidebar-head">
           <BrandLogo size="footer" />
           <button
-            className="icon-button library-desktop-collapse"
+            className="icon-button library-sidebar-panel-btn"
             type="button"
-            onClick={() => setSidebarOpen(false)}
+            onClick={handleSidebarToggleClose}
             title={m.library_collapse()}
             aria-label={m.library_collapse()}
           >
-            <PanelLeftClose size={16} aria-hidden="true" />
-          </button>
-          <button
-            className="icon-button library-mobile-close"
-            type="button"
-            onClick={() => setMobileDrawerOpen(false)}
-            aria-label={m.library_close()}
-          >
-            <X size={16} aria-hidden="true" />
+            <PanelLeftClose size={17} aria-hidden="true" />
           </button>
         </div>
 
@@ -424,61 +514,149 @@ function LibraryPage({ token }: { token: string | null }) {
           <div className="library-sidebar-divider" aria-hidden="true" />
 
           <section className="library-sidebar-section">
-            <button
-              type="button"
-              className="library-section-toggle"
-              aria-expanded={foldersOpen}
-              onClick={() => setFoldersOpen((open) => !open)}
-            >
-              <span className="library-section-toggle-left">
-                {foldersOpen ? (
-                  <ChevronDown size={13} aria-hidden="true" />
-                ) : (
-                  <ChevronRight size={13} aria-hidden="true" />
-                )}
-                <span>{m.library_folders()}</span>
-              </span>
-              <span className="library-section-count">
-                {index.folders.length}
-              </span>
-            </button>
+            <div className="library-section-bar">
+              <button
+                type="button"
+                className="library-section-toggle"
+                aria-expanded={foldersOpen}
+                onClick={() => setFoldersOpen((open) => !open)}
+              >
+                <span className="library-section-toggle-left">
+                  {foldersOpen ? (
+                    <ChevronDown size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronRight size={13} aria-hidden="true" />
+                  )}
+                  <span>{m.library_folders()}</span>
+                </span>
+                <span className="library-section-count">
+                  {index.folders.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="library-section-add"
+                onClick={() =>
+                  openTaxonomyDialog({ kind: "folder-create", parentId: null })
+                }
+                title={m.library_folder_new()}
+                aria-label={m.library_folder_new()}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </div>
 
             {foldersOpen && (
               <div className="library-section-list">
                 {index.folders.length > 0 ? (
                   index.folders.map((item) => {
                     const isActive = activeFolder?.id === item.id;
+                    const menuOpen =
+                      openMenu?.kind === "folder" && openMenu.id === item.id;
                     return (
-                      <SidebarItem
+                      <div
                         key={item.id}
-                        icon={
-                          isActive ? (
-                            <FolderOpen
-                              size={15}
-                              style={
-                                item.color ? { color: item.color } : undefined
+                        className={`library-folder-row ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        data-taxonomy-menu-root=""
+                      >
+                        <button
+                          className="library-folder-select"
+                          type="button"
+                          aria-current={isActive ? "page" : undefined}
+                          style={
+                            item.depth > 0
+                              ? { paddingLeft: `${10 + item.depth * 14}px` }
+                              : undefined
+                          }
+                          onClick={() => {
+                            setFolder(isActive ? undefined : item.id);
+                            setMobileDrawerOpen(false);
+                          }}
+                        >
+                          <span className="library-nav-icon">
+                            {isActive ? (
+                              <FolderOpen
+                                size={15}
+                                style={
+                                  item.color ? { color: item.color } : undefined
+                                }
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Folder
+                                size={15}
+                                style={
+                                  item.color ? { color: item.color } : undefined
+                                }
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
+                          <span className="library-nav-label">{item.name}</span>
+                          <span className="library-nav-count">
+                            {item.count}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="library-item-more"
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          aria-label={m.library_more_actions()}
+                          onClick={(event) =>
+                            toggleItemMenu(event, "folder", item.id)
+                          }
+                        >
+                          <MoreHorizontal size={14} aria-hidden="true" />
+                        </button>
+                        {menuOpen && (
+                          <div
+                            className={`library-item-menu ${openMenu.openUp ? "is-up" : ""}`}
+                            role="menu"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                openTaxonomyDialog({
+                                  kind: "folder-create",
+                                  parentId: item.id,
+                                })
                               }
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Folder
-                              size={15}
-                              style={
-                                item.color ? { color: item.color } : undefined
+                            >
+                              <FolderPlus size={14} aria-hidden="true" />
+                              <span>{m.library_subfolder_new()}</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                openTaxonomyDialog({
+                                  kind: "folder-edit",
+                                  folder: item,
+                                })
                               }
-                              aria-hidden="true"
-                            />
-                          )
-                        }
-                        label={item.name}
-                        count={item.count}
-                        depth={item.depth}
-                        active={isActive}
-                        onClick={() => {
-                          setFolder(isActive ? undefined : item.id);
-                          setMobileDrawerOpen(false);
-                        }}
-                      />
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              <span>{m.library_folder_edit()}</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() =>
+                                openTaxonomyDialog({
+                                  kind: "folder-delete",
+                                  folder: item,
+                                })
+                              }
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <span>{m.library_folder_delete()}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })
                 ) : (
@@ -491,52 +669,120 @@ function LibraryPage({ token }: { token: string | null }) {
           </section>
 
           <section className="library-sidebar-section">
-            <button
-              type="button"
-              className="library-section-toggle"
-              aria-expanded={tagsOpen}
-              onClick={() => setTagsOpen((open) => !open)}
-            >
-              <span className="library-section-toggle-left">
-                {tagsOpen ? (
-                  <ChevronDown size={13} aria-hidden="true" />
-                ) : (
-                  <ChevronRight size={13} aria-hidden="true" />
-                )}
-                <span>{m.library_tags()}</span>
-              </span>
-              <span className="library-section-count">{index.tags.length}</span>
-            </button>
+            <div className="library-section-bar">
+              <button
+                type="button"
+                className="library-section-toggle"
+                aria-expanded={tagsOpen}
+                onClick={() => setTagsOpen((open) => !open)}
+              >
+                <span className="library-section-toggle-left">
+                  {tagsOpen ? (
+                    <ChevronDown size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronRight size={13} aria-hidden="true" />
+                  )}
+                  <span>{m.library_tags()}</span>
+                </span>
+                <span className="library-section-count">
+                  {index.tags.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="library-section-add"
+                onClick={() => openTaxonomyDialog({ kind: "tag-create" })}
+                title={m.library_tag_new()}
+                aria-label={m.library_tag_new()}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </div>
 
             {tagsOpen && (
               <div className="library-tag-cloud">
                 {index.tags.length > 0 ? (
                   index.tags.map((item) => {
                     const isActive = activeTag?.id === item.id;
+                    const menuOpen =
+                      openMenu?.kind === "tag" && openMenu.id === item.id;
                     return (
-                      <button
+                      <div
                         key={item.id}
-                        type="button"
-                        className={`library-tag-pill ${isActive ? "is-active" : ""}`}
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          setTag(isActive ? undefined : item.id);
-                          setMobileDrawerOpen(false);
-                        }}
+                        className={`library-tag-item ${isActive ? "is-active" : ""} ${menuOpen ? "has-menu-open" : ""}`}
+                        data-taxonomy-menu-root=""
                       >
-                        <Hash
-                          size={12}
-                          className="library-tag-hash"
-                          style={
-                            !isActive && item.color
-                              ? { color: item.color }
-                              : undefined
+                        <button
+                          type="button"
+                          className="library-tag-pill-select"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            setTag(isActive ? undefined : item.id);
+                            setMobileDrawerOpen(false);
+                          }}
+                        >
+                          <Hash
+                            size={12}
+                            className="library-tag-hash"
+                            style={
+                              !isActive && item.color
+                                ? { color: item.color }
+                                : undefined
+                            }
+                            aria-hidden="true"
+                          />
+                          <span className="library-tag-name">{item.name}</span>
+                          <span className="library-tag-count">
+                            {item.count}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="library-tag-more"
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          aria-label={m.library_more_actions()}
+                          onClick={(event) =>
+                            toggleItemMenu(event, "tag", item.id)
                           }
-                          aria-hidden="true"
-                        />
-                        <span className="library-tag-name">{item.name}</span>
-                        <span className="library-tag-count">{item.count}</span>
-                      </button>
+                        >
+                          <MoreHorizontal size={12} aria-hidden="true" />
+                        </button>
+                        {menuOpen && (
+                          <div
+                            className={`library-item-menu ${openMenu.openUp ? "is-up" : ""} ${openMenu.alignLeft ? "is-align-left" : ""}`}
+                            role="menu"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                openTaxonomyDialog({
+                                  kind: "tag-edit",
+                                  tag: item,
+                                })
+                              }
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              <span>{m.library_tag_edit()}</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() =>
+                                openTaxonomyDialog({
+                                  kind: "tag-delete",
+                                  tag: item,
+                                })
+                              }
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <span>{m.library_tag_delete()}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })
                 ) : (
@@ -561,7 +807,7 @@ function LibraryPage({ token }: { token: string | null }) {
           </Link>
           <div className="library-sidebar-tools">
             <ThemeToggle />
-            <LanguageSwitcher />
+            <LanguageSwitcher placement="up" />
           </div>
         </div>
       </aside>
@@ -584,6 +830,7 @@ function LibraryPage({ token }: { token: string | null }) {
               className="icon-button library-mobile-open"
               onClick={() => setMobileDrawerOpen(true)}
               type="button"
+              title={m.library_open_sidebar()}
               aria-label={m.library_open_sidebar()}
             >
               <PanelLeft size={17} aria-hidden="true" />
@@ -661,20 +908,6 @@ function LibraryPage({ token }: { token: string | null }) {
                 <ListIcon size={15} aria-hidden="true" />
               </button>
             </div>
-
-            <button
-              className="icon-button"
-              type="button"
-              onClick={refresh}
-              title={m.library_refresh()}
-              aria-label={m.library_refresh()}
-            >
-              <RefreshCw
-                size={15}
-                className={library.isFetching ? "spin" : ""}
-                aria-hidden="true"
-              />
-            </button>
           </div>
         </header>
 
@@ -775,7 +1008,7 @@ function LibraryPage({ token }: { token: string | null }) {
                   viewMode={viewMode}
                   folders={index.articleFolders.get(article.entry.id) ?? []}
                   tags={index.articleTags.get(article.entry.id) ?? []}
-                  busy={mutatingId !== null}
+                  busy={mutatingId === article.entry.id}
                   onOpen={() =>
                     void navigate({
                       to: "/library",
@@ -818,6 +1051,53 @@ function LibraryPage({ token }: { token: string | null }) {
           )}
         </section>
       </main>
+
+      {taxonomyModal && (
+        <TaxonomyModal
+          key={`${taxonomyModal.kind}-${"folder" in taxonomyModal ? taxonomyModal.folder.id : "tag" in taxonomyModal ? taxonomyModal.tag.id : taxonomyModal.kind === "folder-create" ? (taxonomyModal.parentId ?? "root") : "new"}`}
+          modal={taxonomyModal}
+          folders={index.folders}
+          busy={taxonomyBusy}
+          error={taxonomyError}
+          onClose={() => {
+            if (!taxonomyBusy) {
+              setTaxonomyModal(null);
+              setTaxonomyError(undefined);
+            }
+          }}
+          onSubmitFolderCreate={(name, parentId) =>
+            void runTaxonomyAction(() => createFolder(name, parentId))
+          }
+          onSubmitFolderEdit={(id, name, parentId) =>
+            void runTaxonomyAction(() => updateFolder(id, name, parentId))
+          }
+          onSubmitFolderDelete={(id) => {
+            const removedIds = descendantFolderIds(index.folders, id);
+            void runTaxonomyAction(
+              () => deleteFolder(id),
+              () => {
+                if (folder && removedIds.has(folder)) {
+                  setFolder(undefined);
+                }
+              },
+            );
+          }}
+          onSubmitTagCreate={(name) =>
+            void runTaxonomyAction(() => createTag(name))
+          }
+          onSubmitTagEdit={(id, name) =>
+            void runTaxonomyAction(() => updateTag(id, name))
+          }
+          onSubmitTagDelete={(id) =>
+            void runTaxonomyAction(
+              () => deleteTag(id),
+              () => {
+                if (tag === id) setTag(undefined);
+              },
+            )
+          }
+        />
+      )}
     </div>
   );
 }
@@ -826,14 +1106,12 @@ function SidebarItem({
   icon,
   label,
   count,
-  depth = 0,
   active,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
   count?: number;
-  depth?: number;
   active: boolean;
   onClick: () => void;
 }) {
@@ -842,7 +1120,6 @@ function SidebarItem({
       className={`library-nav-item ${active ? "is-active" : ""}`}
       type="button"
       aria-current={active ? "page" : undefined}
-      style={depth > 0 ? { paddingLeft: `${12 + depth * 14}px` } : undefined}
       onClick={onClick}
     >
       <span className="library-nav-icon">{icon}</span>

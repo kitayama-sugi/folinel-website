@@ -6,6 +6,7 @@ import type {
 import {
   articleHostname,
   buildLibraryIndex,
+  descendantFolderIds,
   domainToneIndex,
   estimateReadingMinutes,
   filterArticles,
@@ -304,5 +305,29 @@ describe("filterArticles", () => {
         sort: "title",
       }).map((a) => a.entry.id),
     ).toEqual(["a3", "a2", "a1"]);
+  });
+});
+
+describe("descendantFolderIds", () => {
+  it("collects self and nested descendants while guarding against cycles", () => {
+    const folders = [
+      { id: "root", name: "Root", depth: 0, count: 0 },
+      { id: "child", name: "Child", parentId: "root", depth: 1, count: 0 },
+      { id: "grand", name: "Grand", parentId: "child", depth: 2, count: 0 },
+      { id: "other", name: "Other", depth: 0, count: 0 },
+      { id: "cyc-a", name: "A", parentId: "cyc-b", depth: 0, count: 0 },
+      { id: "cyc-b", name: "B", parentId: "cyc-a", depth: 1, count: 0 },
+    ];
+
+    expect([...descendantFolderIds(folders, "root")].sort()).toEqual([
+      "child",
+      "grand",
+      "root",
+    ]);
+    expect([...descendantFolderIds(folders, "other")]).toEqual(["other"]);
+    expect([...descendantFolderIds(folders, "cyc-a")].sort()).toEqual([
+      "cyc-a",
+      "cyc-b",
+    ]);
   });
 });

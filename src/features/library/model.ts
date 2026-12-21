@@ -357,3 +357,25 @@ export function filterArticles(
         : b.entry.saved_at - a.entry.saved_at,
   );
 }
+
+export function descendantFolderIds(
+  folders: NormalizedFolder[],
+  rootId: string,
+): Set<string> {
+  const result = new Set<string>([rootId]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const folder of folders) {
+      if (
+        folder.parentId &&
+        result.has(folder.parentId) &&
+        !result.has(folder.id)
+      ) {
+        result.add(folder.id);
+        expanded = true;
+      }
+    }
+  }
+  return result;
+}

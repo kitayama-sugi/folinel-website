@@ -14,6 +14,7 @@ import {
   List,
   MessageSquareText,
   NotebookPen,
+  PanelRight,
   Star,
   X,
 } from "lucide-react";
@@ -279,6 +280,9 @@ export function LibraryReader({
   const contentRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<"info" | "notes" | "outline" | null>(null);
+  const [lastPanel, setLastPanel] = useState<"info" | "notes" | "outline">(
+    "outline",
+  );
   const [scrollProgress, setScrollProgress] = useState(() =>
     Math.max(0, Math.min(1, article.position?.progress ?? 0)),
   );
@@ -391,27 +395,71 @@ export function LibraryReader({
     };
   }, [article.entry.id, article.position?.progress, blocks]);
 
-  function handleSelection() {
+  const syncSelection = useCallback(() => {
+    if (composer) return;
     const current = window.getSelection();
     if (
       !current ||
       current.isCollapsed ||
       !current.rangeCount ||
       !contentRef.current
-    )
+    ) {
+      setSelection(undefined);
       return;
+    }
     const range = current.getRangeAt(0);
-    if (!contentRef.current.contains(range.commonAncestorContainer)) return;
+    if (!contentRef.current.contains(range.commonAncestorContainer)) {
+      setSelection(undefined);
+      return;
+    }
     const anchors = selectedAnchors(contentRef.current, range);
-    if (!anchors) return;
+    if (!anchors) {
+      setSelection(undefined);
+      return;
+    }
     setSelection({
       quote: anchors
         .map((anchor) => anchor.text.slice(anchor.start, anchor.end))
         .join(""),
       anchors,
     });
+  }, [composer]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      if (composer) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(syncSelection, 80);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+      window.clearTimeout(timer);
+    };
+  }, [composer, syncSelection]);
+
+  useEffect(() => {
+    if (!panel || composer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPanel(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [composer, panel]);
+
+  function selectPanel(next: "info" | "notes" | "outline") {
+    setLastPanel(next);
+    setPanel(next);
   }
 
+  function togglePanel() {
+    if (panel) {
+      setPanel(null);
+    } else {
+      setPanel(lastPanel);
+    }
+  }
   async function writeMark(kind: "highlight" | "thought") {
     if (!selection) return;
     if (kind === "highlight") {
@@ -503,31 +551,14 @@ export function LibraryReader({
             />
           </button>
           <button
-            className={`icon-button ${panel === "outline" ? "is-active" : ""}`}
+            className={`icon-button ${panel ? "is-active" : ""}`}
             type="button"
-            onClick={() => setPanel(panel === "outline" ? null : "outline")}
-            title={m.reader_outline()}
-            aria-label={m.reader_outline()}
+            onClick={togglePanel}
+            aria-expanded={panel !== null}
+            title={m.reader_panel_toggle()}
+            aria-label={m.reader_panel_toggle()}
           >
-            <List size={17} aria-hidden="true" />
-          </button>
-          <button
-            className={`icon-button ${panel === "notes" ? "is-active" : ""}`}
-            type="button"
-            onClick={() => setPanel(panel === "notes" ? null : "notes")}
-            title={m.reader_notes()}
-            aria-label={m.reader_notes()}
-          >
-            <NotebookPen size={17} aria-hidden="true" />
-          </button>
-          <button
-            className={`icon-button ${panel === "info" ? "is-active" : ""}`}
-            type="button"
-            onClick={() => setPanel(panel === "info" ? null : "info")}
-            title={m.reader_info()}
-            aria-label={m.reader_info()}
-          >
-            <Info size={16} aria-hidden="true" />
+            <PanelRight size={17} aria-hidden="true" />
           </button>
           <button
             className={`icon-button ${article.entry.is_read ? "is-active" : ""}`}
@@ -581,18 +612,6 @@ export function LibraryReader({
           >
             <Archive size={16} aria-hidden="true" />
           </button>
-          <button
-            className="icon-button"
-            type="button"
-            onClick={() => {
-              setDraft(article.note?.body ?? "");
-              setComposer("article");
-            }}
-            title={m.reader_article_note()}
-            aria-label={m.reader_article_note()}
-          >
-            <FileText size={16} aria-hidden="true" />
-          </button>
           <a
             className="icon-button"
             href={article.entry.canonical_url}
@@ -618,7 +637,7 @@ export function LibraryReader({
         <div
           className="reader-scroll"
           ref={scrollRef}
-          onMouseUp={handleSelection}
+          onMouseUp={syncSelection}
         >
           <article className="reader-article" ref={contentRef}>
             <header className="reader-article-header">
@@ -706,8 +725,18 @@ export function LibraryReader({
                 )}
               </div>
               <button type="button" onClick={() => void writeMark("thought")}>
-                <MessageSquareText size={15} />
+                <MessageSquareText size={15} aria-hidden="true" />
                 {m.reader_write_thought()}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(article.note?.body ?? "");
+                  setComposer("article");
+                }}
+              >
+                <FileText size={15} aria-hidden="true" />
+                {m.reader_article_note()}
               </button>
               <button
                 type="button"
@@ -717,61 +746,78 @@ export function LibraryReader({
                     .catch(setWriteError)
                 }
               >
-                <Copy size={15} />
+                <Copy size={15} aria-hidden="true" />
                 {m.reader_copy()}
               </button>
             </div>
           )}
         </div>
         {panel && (
-          <ReaderPanel
-            article={article}
-            folders={folders}
-            tags={tags}
-            readingMinutes={readingMinutes}
-            panel={panel}
-            onPanel={setPanel}
-            headings={headings}
-            onClose={() => setPanel(null)}
-            onLocate={(index) => {
-              contentRef.current
-                ?.querySelector(`[data-reader-block="${index}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }}
-            onArticleNote={() => {
-              setDraft(article.note?.body ?? "");
-              setComposer("article");
-            }}
-            onEditThought={(mark) => {
-              setSelection({ quote: mark.quote, anchors: mark.anchors });
-              setDraft(mark.note ?? "");
-              setComposer("thought");
-            }}
-            onToggleHighlight={(mark) => {
-              void performWrite(() =>
-                mark.has_highlight
-                  ? removeHighlight(article.entry.id, mark.quote, mark.anchors)
-                  : saveHighlight(
-                      article.entry.id,
-                      mark.quote,
-                      mark.anchors,
-                      mark.color,
-                      mark.style,
-                    ),
-              );
-            }}
-            onChangeColor={(mark, color) => {
-              void performWrite(() =>
-                saveHighlight(
-                  article.entry.id,
-                  mark.quote,
-                  mark.anchors,
-                  color,
-                  mark.style,
-                ),
-              );
-            }}
-          />
+          <>
+            <div
+              className="reader-panel-backdrop"
+              aria-hidden="true"
+              onClick={() => setPanel(null)}
+            />
+            <ReaderPanel
+              article={article}
+              folders={folders}
+              tags={tags}
+              readingMinutes={readingMinutes}
+              panel={panel}
+              onPanel={selectPanel}
+              headings={headings}
+              onClose={() => setPanel(null)}
+              onLocate={(index) => {
+                contentRef.current
+                  ?.querySelector(`[data-reader-block="${index}"]`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                if (
+                  typeof window !== "undefined" &&
+                  window.innerWidth <= 1024
+                ) {
+                  setPanel(null);
+                }
+              }}
+              onArticleNote={() => {
+                setDraft(article.note?.body ?? "");
+                setComposer("article");
+              }}
+              onEditThought={(mark) => {
+                setSelection({ quote: mark.quote, anchors: mark.anchors });
+                setDraft(mark.note ?? "");
+                setComposer("thought");
+              }}
+              onToggleHighlight={(mark) => {
+                void performWrite(() =>
+                  mark.has_highlight
+                    ? removeHighlight(
+                        article.entry.id,
+                        mark.quote,
+                        mark.anchors,
+                      )
+                    : saveHighlight(
+                        article.entry.id,
+                        mark.quote,
+                        mark.anchors,
+                        mark.color,
+                        mark.style,
+                      ),
+                );
+              }}
+              onChangeColor={(mark, color) => {
+                void performWrite(() =>
+                  saveHighlight(
+                    article.entry.id,
+                    mark.quote,
+                    mark.anchors,
+                    color,
+                    mark.style,
+                  ),
+                );
+              }}
+            />
+          </>
         )}
       </div>
       {composer && (

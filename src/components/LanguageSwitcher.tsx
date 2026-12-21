@@ -9,7 +9,11 @@ import {
 } from "../lib/i18n";
 import * as m from "../paraglide/messages.js";
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({
+  placement = "down",
+}: {
+  placement?: "down" | "up";
+} = {}) {
   const currentLocale = getLocale();
   const current = getLocaleOption(currentLocale);
   const [open, setOpen] = useState(false);
@@ -44,7 +48,10 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <div className="lang-switcher" ref={containerRef}>
+    <div
+      className={`lang-switcher ${placement === "up" ? "lang-switcher-up" : ""}`}
+      ref={containerRef}
+    >
       <button
         type="button"
         className="lang-toggle"
@@ -67,7 +74,7 @@ export function LanguageSwitcher() {
       {open && (
         <div
           id={menuId}
-          className="lang-menu"
+          className={`lang-menu ${placement === "up" ? "lang-menu-up" : ""}`}
           role="menu"
           aria-label={m.language_menu_aria()}
         >

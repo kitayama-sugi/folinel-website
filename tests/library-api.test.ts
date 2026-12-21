@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { setSessionToken } from "../src/features/auth/session";
 import {
+  createFolder,
+  createTag,
+  deleteFolder,
+  deleteTag,
   loadLibrary,
   saveArticleNote,
   saveHighlight,
   saveReadingPosition,
   saveThought,
   setEntryFlag,
+  updateFolder,
+  updateTag,
 } from "../src/features/library/api";
 
 const originalFetch = globalThis.fetch;
@@ -272,4 +278,50 @@ test("writes reject failed and malformed responses without retrying", async () =
     code: "INVALID_RESPONSE",
   });
   expect(calls).toHaveLength(2);
+});
+
+test("folder and tag write helpers send expected taxonomy CRDT operations", async () => {
+  await createFolder("  Reading  ");
+  await createFolder("Essays", "folder-root");
+  await updateFolder("folder-1", "Renamed", "folder-root");
+  await deleteFolder("folder-1");
+  await createTag("  Design ");
+  await updateTag("tag-1", "Systems");
+  await deleteTag("tag-1");
+
+  const operations = calls.map(
+    ({ init }) => JSON.parse(String(init.body)).operation,
+  );
+  expect(operations.map((operation) => operation.type)).toEqual([
+    "folderCreate",
+    "folderCreate",
+    "folderUpdate",
+    "folderDelete",
+    "tagCreate",
+    "tagUpdate",
+    "tagDelete",
+  ]);
+  expect(operations[0]).toMatchObject({ name: "Reading", parentId: null });
+  expect(typeof operations[0].id).toBe("string");
+  expect(operations[1]).toMatchObject({
+    name: "Essays",
+    parentId: "folder-root",
+  });
+  expect(operations[2]).toMatchObject({
+    id: "folder-1",
+    name: "Renamed",
+    parentId: "folder-root",
+  });
+  expect(operations[3]).toMatchObject({ id: "folder-1" });
+  expect(operations[4]).toMatchObject({ name: "Design" });
+  expect(typeof operations[4].id).toBe("string");
+  expect(operations[5]).toMatchObject({ id: "tag-1", name: "Systems" });
+  expect(operations[6]).toMatchObject({ id: "tag-1" });
+
+  await expect(createFolder("   ")).rejects.toMatchObject({
+    code: "INVALID_NAME",
+  });
+  await expect(createTag("")).rejects.toMatchObject({
+    code: "INVALID_NAME",
+  });
 });
