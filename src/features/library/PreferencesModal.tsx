@@ -1,8 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import {
+  AlertCircle,
   BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   ExternalLink,
+  Eye,
+  EyeOff,
   LayoutGrid,
   List as ListIcon,
   LogOut,
@@ -10,8 +16,10 @@ import {
   Monitor,
   Moon,
   Plus,
+  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   UserRound,
   X,
@@ -33,6 +41,16 @@ import * as m from "../../paraglide/messages.js";
 import { formatAccountDate } from "../account/api";
 import type { LibrarySort, LibraryViewMode } from "./model";
 import {
+  AI_PROVIDER_PRESETS,
+  applyPresetToConfig,
+  DEFAULT_AI_CONFIG,
+  fetchAiModels,
+  readAiConfig,
+  testAiConnection,
+  writeAiConfig,
+  type AiConfig,
+} from "./ai";
+import {
   DEFAULT_APPEARANCE,
   isDefaultReaderAppearance,
   MAX_FONT_SIZE,
@@ -42,9 +60,11 @@ import {
   type ReaderAppearance,
 } from "./preferences";
 
-type PreferencesTab = "general" | "library" | "reading" | "account";
+export type PreferencesTab =
+  "general" | "library" | "reading" | "ai" | "account";
 
 export interface LibraryPreferencesModalProps {
+  initialTab?: PreferencesTab;
   email: string | null;
   planLabel: string;
   planIsPaid: boolean;
@@ -57,6 +77,7 @@ export interface LibraryPreferencesModalProps {
 }
 
 export function LibraryPreferencesModal({
+  initialTab = "general",
   email,
   planLabel,
   planIsPaid,
@@ -67,13 +88,12 @@ export function LibraryPreferencesModal({
   onChangeSort,
   onClose,
 }: LibraryPreferencesModalProps) {
-  const [tab, setTab] = useState<PreferencesTab>("general");
+  const [tab, setTab] = useState<PreferencesTab>(initialTab);
   const themePreference = useThemePreference();
   const currentLocale = getLocale();
   const [appearance, setAppearance] = useState<ReaderAppearance>(() =>
     readStoredAppearance(),
   );
-
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -114,12 +134,16 @@ export function LibraryPreferencesModal({
       icon: BookOpen,
     },
     {
+      key: "ai",
+      label: m.library_preferences_ai(),
+      icon: Sparkles,
+    },
+    {
       key: "account",
       label: m.library_preferences_account(),
       icon: UserRound,
     },
   ];
-
   const activeTabMeta = tabs.find((item) => item.key === tab) ?? tabs[0]!;
   const isDefaultReading = isDefaultReaderAppearance(appearance);
 
@@ -483,6 +507,8 @@ export function LibraryPreferencesModal({
               </div>
             )}
 
+            {tab === "ai" && <AiPreferencesSection />}
+
             {tab === "account" && (
               <div className="preferences-group">
                 <div className="preferences-row">
@@ -491,9 +517,7 @@ export function LibraryPreferencesModal({
                       {m.library_preferences_account_email()}
                     </span>
                   </div>
-                  <span className="preferences-row-value">
-                    {email ?? "—"}
-                  </span>
+                  <span className="preferences-row-value">{email ?? "—"}</span>
                 </div>
 
                 <div className="preferences-row">
@@ -626,6 +650,534 @@ export function SignOutConfirmModal({
             </span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function hasCustomAiParams(config: AiConfig): boolean {
+  return (
+    config.temperature !== DEFAULT_AI_CONFIG.temperature ||
+    config.topP !== DEFAULT_AI_CONFIG.topP ||
+    config.maxTokens !== DEFAULT_AI_CONFIG.maxTokens ||
+    config.presencePenalty !== DEFAULT_AI_CONFIG.presencePenalty ||
+    config.frequencyPenalty !== DEFAULT_AI_CONFIG.frequencyPenalty ||
+    config.contextMessages !== DEFAULT_AI_CONFIG.contextMessages ||
+    config.stream !== DEFAULT_AI_CONFIG.stream ||
+    Boolean(config.systemPrompt.trim())
+  );
+}
+
+function parseOptionalNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function AiPreferencesSection() {
+  const [draft, setDraft] = useState<AiConfig>(() => readAiConfig());
+  const [showKey, setShowKey] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    hasCustomAiParams(draft),
+  );
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+  const [modelFetchState, setModelFetchState] = useState<{
+    kind: "ok" | "error";
+    message: string;
+  } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [testState, setTestState] = useState<{
+    kind: "ok" | "error";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!savedNotice) return;
+    const timer = window.setTimeout(() => setSavedNotice(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [savedNotice]);
+
+  const selectedPreset =
+    AI_PROVIDER_PRESETS.find((item) => item.id === draft.presetId) ??
+    AI_PROVIDER_PRESETS[AI_PROVIDER_PRESETS.length - 1]!;
+
+  const paramsModified = hasCustomAiParams(draft);
+
+  const handleSave = () => {
+    const saved = writeAiConfig(draft);
+    setDraft(saved);
+    setSavedNotice(true);
+    window.dispatchEvent(new Event("lateron-ai-config-change"));
+  };
+
+  const handleFetchModels = async () => {
+    setFetchingModels(true);
+    setModelFetchState(null);
+    try {
+      const models = await fetchAiModels(draft);
+      setFetchedModels(models);
+      if (models.length === 0) {
+        setModelFetchState({
+          kind: "error",
+          message: m.reader_ai_models_empty(),
+        });
+      } else {
+        setModelFetchState({
+          kind: "ok",
+          message: m.reader_ai_models_loaded({ count: String(models.length) }),
+        });
+        if (!draft.model.trim()) {
+          setDraft((prev) => ({ ...prev, model: models[0]! }));
+        }
+      }
+    } catch (failure) {
+      setModelFetchState({
+        kind: "error",
+        message:
+          failure instanceof Error && failure.message
+            ? failure.message
+            : m.reader_ai_error_prefix(),
+      });
+    } finally {
+      setFetchingModels(false);
+    }
+  };
+
+  const handleResetParams = () => {
+    setDraft((prev) => ({
+      ...prev,
+      temperature: DEFAULT_AI_CONFIG.temperature,
+      topP: DEFAULT_AI_CONFIG.topP,
+      maxTokens: DEFAULT_AI_CONFIG.maxTokens,
+      presencePenalty: DEFAULT_AI_CONFIG.presencePenalty,
+      frequencyPenalty: DEFAULT_AI_CONFIG.frequencyPenalty,
+      contextMessages: DEFAULT_AI_CONFIG.contextMessages,
+      stream: DEFAULT_AI_CONFIG.stream,
+      systemPrompt: DEFAULT_AI_CONFIG.systemPrompt,
+    }));
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestState(null);
+    try {
+      await testAiConnection(draft);
+      setTestState({ kind: "ok", message: m.reader_ai_test_ok() });
+    } catch (failure) {
+      setTestState({
+        kind: "error",
+        message:
+          failure instanceof Error && failure.message
+            ? failure.message
+            : m.reader_ai_error_prefix(),
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="preferences-ai">
+      <div className="ai-field">
+        <span className="ai-field-label">{m.reader_ai_preset()}</span>
+        <div className="ai-preset-row">
+          {AI_PROVIDER_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={`ai-preset-chip ${draft.presetId === preset.id ? "is-active" : ""}`}
+              onClick={() => {
+                setTestState(null);
+                setModelFetchState(null);
+                setFetchedModels([]);
+                setDraft((prev) => applyPresetToConfig(prev, preset.id));
+              }}
+            >
+              {preset.id === "custom"
+                ? m.reader_ai_preset_custom()
+                : preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="ai-field">
+        <span className="ai-field-label">{m.reader_ai_protocol()}</span>
+        <div className="ai-protocol-row">
+          <button
+            type="button"
+            className={`ai-protocol-btn ${draft.protocol === "openai" ? "is-active" : ""}`}
+            onClick={() =>
+              setDraft((prev) => ({ ...prev, protocol: "openai" }))
+            }
+          >
+            {m.reader_ai_protocol_openai()}
+          </button>
+          <button
+            type="button"
+            className={`ai-protocol-btn ${draft.protocol === "anthropic" ? "is-active" : ""}`}
+            onClick={() =>
+              setDraft((prev) => ({ ...prev, protocol: "anthropic" }))
+            }
+          >
+            {m.reader_ai_protocol_anthropic()}
+          </button>
+        </div>
+      </div>
+
+      <label className="ai-field">
+        <span className="ai-field-label">{m.reader_ai_base_url()}</span>
+        <input
+          type="url"
+          value={draft.baseUrl}
+          onChange={(event) => {
+            setTestState(null);
+            setModelFetchState(null);
+            setDraft((prev) => ({ ...prev, baseUrl: event.target.value }));
+          }}
+          placeholder="https://api.deepseek.com/v1"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="ai-field">
+        <span className="ai-field-label">{m.reader_ai_api_key()}</span>
+        <div className="ai-key-input">
+          <input
+            type={showKey ? "text" : "password"}
+            value={draft.apiKey}
+            onChange={(event) => {
+              setTestState(null);
+              setDraft((prev) => ({ ...prev, apiKey: event.target.value }));
+            }}
+            placeholder="sk-..."
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="ai-key-toggle"
+            onClick={() => setShowKey((visible) => !visible)}
+            aria-label={
+              showKey ? m.reader_ai_hide_key() : m.reader_ai_show_key()
+            }
+          >
+            {showKey ? (
+              <EyeOff size={15} aria-hidden="true" />
+            ) : (
+              <Eye size={15} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </label>
+
+      <div className="ai-field">
+        <div className="ai-field-row">
+          <span className="ai-field-label">{m.reader_ai_model()}</span>
+          <button
+            type="button"
+            className="ai-fetch-models-btn"
+            disabled={fetchingModels || !draft.baseUrl.trim()}
+            onClick={() => void handleFetchModels()}
+          >
+            <RefreshCw
+              size={12}
+              aria-hidden="true"
+              className={fetchingModels ? "is-spinning" : ""}
+            />
+            <span>
+              {fetchingModels
+                ? m.reader_ai_fetching_models()
+                : m.reader_ai_fetch_models()}
+            </span>
+          </button>
+        </div>
+        <input
+          type="text"
+          value={draft.model}
+          onChange={(event) => {
+            setTestState(null);
+            setDraft((prev) => ({ ...prev, model: event.target.value }));
+          }}
+          placeholder={selectedPreset.placeholderModel}
+          aria-label={m.reader_ai_model()}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {fetchedModels.length > 0 && (
+          <select
+            className="ai-model-select"
+            value={fetchedModels.includes(draft.model) ? draft.model : ""}
+            onChange={(event) => {
+              if (!event.target.value) return;
+              setTestState(null);
+              setDraft((prev) => ({ ...prev, model: event.target.value }));
+            }}
+            aria-label={m.reader_ai_select_model()}
+          >
+            <option value="">{m.reader_ai_select_model()}</option>
+            {fetchedModels.map((modelId) => (
+              <option key={modelId} value={modelId}>
+                {modelId}
+              </option>
+            ))}
+          </select>
+        )}
+        {modelFetchState && (
+          <p
+            className={`ai-model-status ${modelFetchState.kind === "ok" ? "is-ok" : "is-error"}`}
+          >
+            {modelFetchState.message}
+          </p>
+        )}
+      </div>
+
+      <div className="ai-advanced-section">
+        <button
+          type="button"
+          className="ai-advanced-toggle"
+          onClick={() => setAdvancedOpen((open) => !open)}
+        >
+          <span>{m.reader_ai_advanced()}</span>
+          {advancedOpen ? (
+            <ChevronDown size={14} aria-hidden="true" />
+          ) : (
+            <ChevronRight size={14} aria-hidden="true" />
+          )}
+        </button>
+        {advancedOpen && (
+          <div className="ai-advanced-body">
+            <label className="ai-field">
+              <div className="ai-field-row">
+                <span className="ai-field-label">
+                  {m.reader_ai_temperature()}
+                </span>
+                <span className="ai-temp-value">
+                  {draft.temperature.toFixed(1)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.1}
+                value={draft.temperature}
+                onChange={(event) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    temperature: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+
+            <div className="ai-param-grid">
+              <label className="ai-field">
+                <span className="ai-field-label">{m.reader_ai_top_p()}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={draft.topP ?? ""}
+                  placeholder={m.reader_ai_param_auto()}
+                  onChange={(event) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      topP: parseOptionalNumber(event.target.value),
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="ai-field">
+                <span className="ai-field-label">
+                  {m.reader_ai_max_tokens()}
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={200000}
+                  step={256}
+                  value={draft.maxTokens ?? ""}
+                  placeholder={m.reader_ai_param_auto()}
+                  onChange={(event) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      maxTokens: parseOptionalNumber(event.target.value),
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="ai-field">
+                <span className="ai-field-label">
+                  {m.reader_ai_context_messages()}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={draft.contextMessages}
+                  placeholder={m.reader_ai_param_unlimited()}
+                  onChange={(event) => {
+                    const parsed = parseOptionalNumber(event.target.value);
+                    setDraft((prev) => ({
+                      ...prev,
+                      contextMessages:
+                        parsed === null
+                          ? 0
+                          : Math.max(0, Math.min(100, Math.round(parsed))),
+                    }));
+                  }}
+                />
+              </label>
+
+              {draft.protocol === "openai" && (
+                <>
+                  <label className="ai-field">
+                    <span className="ai-field-label">
+                      {m.reader_ai_presence_penalty()}
+                    </span>
+                    <input
+                      type="number"
+                      min={-2}
+                      max={2}
+                      step={0.1}
+                      value={draft.presencePenalty ?? ""}
+                      placeholder={m.reader_ai_param_auto()}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          presencePenalty: parseOptionalNumber(
+                            event.target.value,
+                          ),
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <label className="ai-field">
+                    <span className="ai-field-label">
+                      {m.reader_ai_frequency_penalty()}
+                    </span>
+                    <input
+                      type="number"
+                      min={-2}
+                      max={2}
+                      step={0.1}
+                      value={draft.frequencyPenalty ?? ""}
+                      placeholder={m.reader_ai_param_auto()}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          frequencyPenalty: parseOptionalNumber(
+                            event.target.value,
+                          ),
+                        }))
+                      }
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+
+            <div className="ai-switch-row">
+              <span className="ai-field-label">{m.reader_ai_stream()}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.stream}
+                className={`ai-switch ${draft.stream ? "is-on" : ""}`}
+                onClick={() =>
+                  setDraft((prev) => ({ ...prev, stream: !prev.stream }))
+                }
+              >
+                <span className="ai-switch-thumb" />
+              </button>
+            </div>
+
+            <label className="ai-field">
+              <span className="ai-field-label">
+                {m.reader_ai_system_prompt()}
+              </span>
+              <textarea
+                rows={3}
+                value={draft.systemPrompt}
+                onChange={(event) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    systemPrompt: event.target.value,
+                  }))
+                }
+                placeholder={m.reader_ai_system_prompt_placeholder()}
+              />
+            </label>
+
+            {paramsModified && (
+              <div className="ai-param-reset-row">
+                <button
+                  type="button"
+                  className="reader-appearance-reset"
+                  onClick={handleResetParams}
+                >
+                  <RotateCcw size={12} aria-hidden="true" />
+                  <span>{m.reader_ai_reset_params()}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <p className="preferences-ai-note">{m.reader_ai_privacy_note()}</p>
+
+      {testState && (
+        <div
+          className={`ai-test-feedback ${testState.kind === "ok" ? "is-ok" : "is-error"}`}
+        >
+          {testState.kind === "ok" ? (
+            <Check size={14} aria-hidden="true" />
+          ) : (
+            <AlertCircle size={14} aria-hidden="true" />
+          )}
+          <span>{testState.message}</span>
+        </div>
+      )}
+
+      <div className="preferences-ai-actions">
+        <button
+          type="button"
+          className="cta-secondary cta-sm"
+          disabled={
+            testing ||
+            !draft.baseUrl.trim() ||
+            !draft.apiKey.trim() ||
+            !draft.model.trim()
+          }
+          onClick={() => void handleTest()}
+        >
+          {testing ? m.reader_ai_testing() : m.reader_ai_test()}
+        </button>
+        <button
+          type="button"
+          className="cta-primary cta-sm"
+          onClick={handleSave}
+        >
+          {savedNotice ? (
+            <>
+              <Check size={14} aria-hidden="true" />
+              {m.reader_ai_config_saved()}
+            </>
+          ) : (
+            m.reader_ai_save_config()
+          )}
+        </button>
       </div>
     </div>
   );

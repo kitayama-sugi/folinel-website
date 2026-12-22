@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CloudOff,
   Columns2,
   Folder,
   FolderOpen,
@@ -27,6 +28,7 @@ import {
   Star,
   Trash2,
   UserRound,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -113,10 +115,7 @@ export const Route = createFileRoute("/library")({
   component: LibraryRoute,
 });
 
-function useMasonryColumnCount(): [
-  (node: HTMLElement | null) => void,
-  number,
-] {
+function useMasonryColumnCount(): [(node: HTMLElement | null) => void, number] {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [columns, setColumns] = useState(2);
   useEffect(() => {
@@ -571,7 +570,10 @@ function LibraryPage({ token }: { token: string | null }) {
       kind: "folder" | "tag",
       id: string,
     ) => {
-      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      ) {
         event.preventDefault();
         openItemMenu(event.currentTarget, kind, id);
       }
@@ -605,12 +607,14 @@ function LibraryPage({ token }: { token: string | null }) {
           </div>
         </header>
         <main className="library-state-main">
-          <div className="library-state-card">
-            <div className="library-state-icon">
-              <BookOpen size={24} aria-hidden="true" />
+          <section className="library-state-card">
+            <div className="library-state-icon" aria-hidden="true">
+              <BookOpen size={20} />
             </div>
             <h1>{m.library_sign_in_required()}</h1>
-            <p>{m.library_sign_in_description()}</p>
+            <p className="library-state-desc">
+              {m.library_sign_in_description()}
+            </p>
             <div className="library-state-actions">
               <Link
                 className="cta-primary"
@@ -623,7 +627,7 @@ function LibraryPage({ token }: { token: string | null }) {
                 {m.library_back_home()}
               </Link>
             </div>
-          </div>
+          </section>
         </main>
       </div>
     );
@@ -644,22 +648,31 @@ function LibraryPage({ token }: { token: string | null }) {
           </div>
         </header>
         <main className="library-state-main">
-          <div className="library-state-card">
-            <div className="library-state-icon">
-              <LibraryIcon size={24} aria-hidden="true" />
+          <section className="library-state-card" role="alert">
+            <div className="library-state-icon" aria-hidden="true">
+              {isOnline ? <CloudOff size={20} /> : <WifiOff size={20} />}
             </div>
             <h1>{m.library_error_title()}</h1>
-            <p>{errorMessage(library.error)}</p>
+            <p className="library-state-desc">{errorMessage(library.error)}</p>
             <div className="library-state-actions">
-              <button className="cta-primary" onClick={refresh} type="button">
-                <RefreshCw size={15} aria-hidden="true" />
+              <button
+                className="cta-primary"
+                onClick={refresh}
+                disabled={library.isFetching}
+                type="button"
+              >
+                <RefreshCw
+                  size={15}
+                  className={library.isFetching ? "is-spinning" : ""}
+                  aria-hidden="true"
+                />
                 {m.account_reload()}
               </button>
-              <Link className="cta-secondary" to="/account">
-                {m.nav_account()}
+              <Link className="cta-secondary" to="/">
+                {m.library_back_home()}
               </Link>
             </div>
-          </div>
+          </section>
         </main>
       </div>
     );
@@ -1282,7 +1295,10 @@ function LibraryPage({ token }: { token: string | null }) {
               )}
             </button>
 
-            <div className="library-mobile-filter-wrap" data-mobile-filter-root="">
+            <div
+              className="library-mobile-filter-wrap"
+              data-mobile-filter-root=""
+            >
               <button
                 type="button"
                 className={`icon-button library-mobile-action-btn ${mobileFilterOpen || filter !== "all" || sort !== "newest" ? "is-active" : ""}`}
