@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useModalFocus } from "./useModalFocus";
 import { errorMessage } from "../../lib/api";
 import {
   descendantFolderIds,
@@ -58,15 +59,9 @@ export function TaxonomyModal({
     return "";
   });
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
+  const dialog = useModalFocus<HTMLFormElement>(() => {
+    if (!busy) onClose();
+  });
 
   const excludedParents = useMemo(() => {
     if (modal.kind !== "folder-edit") return new Set<string>();
@@ -147,6 +142,8 @@ export function TaxonomyModal({
       <form
         className="composer taxonomy-modal"
         role="dialog"
+        ref={dialog}
+        tabIndex={-1}
         aria-modal="true"
         aria-label={title}
         onMouseDown={(event) => event.stopPropagation()}
@@ -182,7 +179,7 @@ export function TaxonomyModal({
                 </span>
                 <input
                   type="text"
-                  autoFocus
+                  data-initial-focus
                   maxLength={80}
                   value={name}
                   onChange={(event) => setName(event.target.value)}

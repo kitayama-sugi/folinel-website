@@ -1,0 +1,394 @@
+/* ==========================================================================
+   Web Account Center (/account)
+   ========================================================================== */
+
+.account-shell {
+  background: var(--surface);
+}
+
+.account-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.account-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.preview-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--notice-border);
+  background: var(--notice-bg);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.account-main {
+  flex: 1;
+  padding: 28px 0 72px;
+}
+
+.account-container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.account-banner {
+  margin-bottom: 22px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--notice-border);
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.account-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.account-sidebar {
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: 600;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.account-identity-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-identity-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-identity-meta span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-nav-item {
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.account-nav-item:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.account-nav-item.is-active {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.account-sidebar-foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.account-foot-link {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-foot-link:hover {
+  color: var(--ink);
+}
+
+.account-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.account-section-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.account-section-head p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.metric-grid-compact {
+  margin-top: 18px;
+}
+
+.metric-card {
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metric-card span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.metric-card strong {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-card small {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.account-panel {
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.account-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.panel-desc {
+  margin: 8px 0 18px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.panel-head p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.panel-status {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.account-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.quick-card {
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.quick-card:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.quick-card svg {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.quick-card strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.quick-card span {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.plan-rows {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.plan-row {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.plan-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plan-row strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.plan-row span {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.plan-state {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--ink-secondary);
+}
+
+.plan-state.is-active {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.inline-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inline-form .cta-primary,
+.inline-form .cta-secondary {
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.panel-footnote {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-footnote a {
+  color: var(--ink-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.usage-bar {
+  margin-top: 18px;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.usage-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+}

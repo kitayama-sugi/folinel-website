@@ -4,13 +4,10 @@ const SESSION_KEY = "lateron.website.session.v1";
 const SESSION_EMAIL_KEY = "lateron.website.session-email.v1";
 let memoryToken: string | null | undefined;
 let memoryEmail: string | null | undefined;
+let verifiedUserId: string | null = null;
+let revision = 0;
 let storageListenerAttached = false;
 const listeners = new Set<() => void>();
-
-function getStorage(): Storage | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage ?? window.sessionStorage ?? null;
-}
 
 function readStorageItem(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -29,8 +26,9 @@ function readStorageItem(key: string): string | null {
 
 function writeStorageItem(key: string, value: string | null): void {
   if (typeof window === "undefined") return;
-  const primary = getStorage();
+  let primary: Storage | undefined;
   try {
+    primary = window.localStorage ?? window.sessionStorage;
     if (primary) {
       if (value) primary.setItem(key, value);
       else primary.removeItem(key);
@@ -38,17 +36,13 @@ function writeStorageItem(key: string, value: string | null): void {
   } catch {
     // A blocked storage provider still permits a session in memory.
   }
-  if (
-    window.localStorage &&
-    window.sessionStorage &&
-    primary === window.localStorage &&
-    window.sessionStorage !== window.localStorage
-  ) {
-    try {
-      window.sessionStorage.removeItem(key);
-    } catch {
-      // Ignore cleanup errors for legacy sessionStorage entries.
+  try {
+    const legacy = window.sessionStorage;
+    if (legacy && legacy !== primary) {
+      legacy.removeItem(key);
     }
+  } catch {
+    // Even accessing a storage property can throw in restricted contexts.
   }
 }
 
@@ -73,8 +67,13 @@ function ensureStorageSync(): void {
     ) {
       return;
     }
+    const previous = memoryToken;
     memoryToken = undefined;
     memoryEmail = undefined;
+    if (previous !== getSessionToken()) {
+      verifiedUserId = null;
+      revision++;
+    }
     emit();
   });
 }
@@ -111,6 +110,11 @@ export function setSessionToken(
   email?: string | null,
 ): void {
   if (typeof window === "undefined") return;
+  if (token !== getSessionToken()) {
+    revision++;
+    verifiedUserId = null;
+    email ??= null;
+  }
   memoryToken = token;
   writeStorageItem(SESSION_KEY, token);
   if (!token) {
@@ -122,6 +126,25 @@ export function setSessionToken(
     writeStorageItem(SESSION_EMAIL_KEY, normalized);
   }
   emit();
+}
+
+// Scope browser caches without putting credentials in query keys.
+export function sessionRevision() {
+  return revision;
+}
+
+export function verifySessionUser(token: string | null, id: string) {
+  if (!token || token !== getSessionToken() || verifiedUserId === id) return;
+  verifiedUserId = id;
+  emit();
+}
+
+export function getVerifiedUserId() {
+  return getSessionToken() ? verifiedUserId : null;
+}
+
+export function useVerifiedUserId() {
+  return useSyncExternalStore(subscribeSession, getVerifiedUserId, () => null);
 }
 
 export function subscribeSession(notify: () => void) {

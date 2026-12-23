@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { matchesAnnotation } from "../src/features/library/selection/marks";
 import {
   anchorsMatch,
   compareCarets,
@@ -219,6 +220,30 @@ describe("anchor mapping and matching utilities", () => {
     expect(anchorsMatch(a, b)).toBe(true);
     expect(anchorsMatch(a, c)).toBe(false);
     expect(anchorsMatch([], [])).toBe(false);
+  });
+
+  test("duplicate words require matching offsets, block context and all anchor segments", () => {
+    const first = { block: 0, start: 0, end: 4, text: "same same" };
+    const mark = { quote: "same", anchors: [first] };
+    expect(matchesAnnotation(mark, mark)).toBe(true);
+    for (const other of [
+      { ...first, start: 5, end: 9 },
+      { ...first, block: 1 },
+      { ...first, text: "same edit" },
+    ]) {
+      expect(matchesAnnotation(mark, { ...mark, anchors: [other] })).toBe(
+        false,
+      );
+    }
+    expect(matchesAnnotation(mark, { ...mark, anchors: [] })).toBe(false);
+    const second = { ...first, block: 1 };
+    const multi = { quote: "samesame", anchors: [first, second] };
+    expect(
+      matchesAnnotation(multi, {
+        ...multi,
+        anchors: [first, { ...second, block: 2 }],
+      }),
+    ).toBe(false);
   });
 
   test("flips taller two-row floating menu below selection when top space is tight", () => {

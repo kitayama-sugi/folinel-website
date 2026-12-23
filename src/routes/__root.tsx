@@ -8,6 +8,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { SiteNoticeBanner } from "../components/SiteNoticeBanner";
+import { sessionRevision, subscribeSession } from "../features/auth/session";
 import { getHtmlLang, LOCALE_REDIRECT_SCRIPT } from "../lib/i18n";
 import {
   buildSocialMeta,
@@ -69,6 +70,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function Root() {
   const { queryClient } = Route.useRouteContext();
   const lang = getHtmlLang();
+  useEffect(() => {
+    let revision = sessionRevision();
+    return subscribeSession(() => {
+      if (revision === sessionRevision()) return;
+      revision = sessionRevision();
+      // Also retire inactive snapshots after a login change in another tab.
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) =>
+          (queryKey[0] === "account" || queryKey[0] === "library") &&
+          queryKey.at(-1) !== revision,
+      });
+    });
+  }, [queryClient]);
   useEffect(() => {
     getThemePreference();
     document.documentElement.lang = lang;

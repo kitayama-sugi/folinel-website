@@ -111,7 +111,7 @@ function stripMarkdown(markdown: string): string {
     .replace(/[#>*_~`|-]/g, " ");
 }
 
-export function estimateWordCount(markdown: string): number {
+export function estimateReadingStats(markdown: string) {
   const plain = stripMarkdown(markdown);
   const cjkCount = (
     plain.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []
@@ -121,21 +121,18 @@ export function estimateWordCount(markdown: string): number {
       .replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ")
       .match(/[a-zA-Z0-9]+/g) ?? []
   ).length;
-  return cjkCount + latinWords;
+  return {
+    wordCount: cjkCount + latinWords,
+    readingMinutes: Math.max(1, Math.round(cjkCount / 380 + latinWords / 220)),
+  };
+}
+
+export function estimateWordCount(markdown: string): number {
+  return estimateReadingStats(markdown).wordCount;
 }
 
 export function estimateReadingMinutes(markdown: string): number {
-  const plain = stripMarkdown(markdown);
-  const cjkCount = (
-    plain.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []
-  ).length;
-  const latinWords = (
-    plain
-      .replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ")
-      .match(/[a-zA-Z0-9]+/g) ?? []
-  ).length;
-  const minutes = cjkCount / 380 + latinWords / 220;
-  return Math.max(1, Math.round(minutes));
+  return estimateReadingStats(markdown).readingMinutes;
 }
 
 export function domainToneIndex(hostname: string): number {

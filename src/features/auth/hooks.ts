@@ -5,6 +5,8 @@ import { ApiError } from "../../lib/api";
 import { getAccountSession } from "./api";
 import { authCompletionDestination } from "../extension-login/api";
 import {
+  getSessionToken,
+  sessionRevision,
   setSessionEmail,
   setSessionToken,
   useSessionEmail,
@@ -48,7 +50,7 @@ export function useNavAccount() {
 
   const activeToken = hydrated ? token : null;
   const session = useQuery({
-    queryKey: ["account", "session"],
+    queryKey: ["account", "session", sessionRevision()],
     queryFn: ({ signal }) => getAccountSession(signal),
     enabled: Boolean(activeToken),
     retry: false,
@@ -57,7 +59,7 @@ export function useNavAccount() {
 
   useEffect(() => {
     const email = session.data?.user.email;
-    if (activeToken && email) {
+    if (activeToken && activeToken === getSessionToken() && email) {
       setSessionEmail(email);
     }
   }, [activeToken, session.data?.user.email]);
@@ -74,9 +76,11 @@ export function useResendCountdown() {
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (!until) return;
-    const update = () => setNow(Date.now());
-    update();
-    const timer = window.setInterval(update, 1000);
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= until) window.clearInterval(timer);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [until]);
   const remaining = Math.max(0, Math.ceil((until - now) / 1000));
@@ -85,7 +89,7 @@ export function useResendCountdown() {
     start: (seconds: number) => {
       const current = Date.now();
       setNow(current);
-      setUntil(current + seconds * 1000);
+      setUntil(seconds > 0 ? current + seconds * 1000 : 0);
     },
   };
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { setSessionToken } from "../src/features/auth/session";
 import {
   createFolder,
+  createLibraryLoader,
   createTag,
   deleteFolder,
   deleteTag,
@@ -133,11 +134,136 @@ test("empty library succeeds without fetching bodies", async () => {
   expect(calls).toHaveLength(1);
 });
 
+const digest = (i: number) => `s1:${i.toString(16).padStart(64, "0")}`;
+function libraryRows(count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    ...raw,
+    entry: { ...entry, id: `entry-${i}` },
+    content: { ...raw.content, body_key: digest(i) },
+  }));
+}
+
+test("bounded workers reuse only current, immutable bodies across successful refreshes", async () => {
+  const rows = libraryRows(23);
+  const loader = createLibraryLoader();
+  let active = 0,
+    peak = 0;
+  const fetched: string[] = [];
+  globalThis.fetch = (async (url, init) => {
+    if (!String(url).endsWith("/body/get"))
+      return Response.json({ version: "1", articles: rows });
+    const { key } = JSON.parse(String(init?.body));
+    fetched.push(key);
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    return Response.json({ key, markdown: key });
+  }) as typeof fetch;
+  const snapshot = await loader();
+  expect(peak).toBe(8);
+  expect(snapshot.articles.map((a) => a.markdown)).toEqual(
+    rows.map((r) => r.content.body_key),
+  );
+  fetched.length = 0;
+  await loader();
+  expect(fetched).toEqual([]);
+  rows[1]!.content.body_key = digest(42);
+  rows[2]!.content.body_key = "mutable";
+  await loader();
+  await loader();
+  expect(fetched).toEqual([digest(42), "mutable", "mutable"]);
+  setSessionToken("different");
+  await expect(loader()).rejects.toMatchObject({ name: "AbortError" });
+  fetched.length = 0;
+  await createLibraryLoader()();
+  expect(fetched).toHaveLength(rows.length);
+});
+
+test("a cancelled partial snapshot cannot prime the next refresh", async () => {
+  const loader = createLibraryLoader();
+  const controller = new AbortController();
+  let requests = 0;
+  globalThis.fetch = (async (url, init) => {
+    if (!String(url).endsWith("/body/get"))
+      return Response.json({ version: "1", articles: libraryRows(30) });
+    const { key } = JSON.parse(String(init?.body));
+    if (++requests === 9) controller.abort();
+    return Response.json({ key, markdown: key });
+  }) as typeof fetch;
+  await expect(loader(controller.signal)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(requests).toBe(9);
+  await loader();
+  expect(requests).toBe(39);
+});
+
+test("a failed body is retried without replacing the previous snapshot", async () => {
+  const loader = createLibraryLoader();
+  snapshot = { version: "1", articles: libraryRows(1) };
+  body = { key: digest(0), markdown: "first" };
+  await loader();
+  snapshot = { version: "2", articles: libraryRows(2) };
+  await expect(loader()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  body = { key: digest(1), markdown: "second" };
+  expect((await loader()).articles.map((a) => a.markdown)).toEqual([
+    "first",
+    "second",
+  ]);
+  expect(calls.filter((c) => c.path.endsWith("/body/get"))).toHaveLength(3);
+});
+
+test("page lifecycle saves request keepalive without changing the position payload", async () => {
+  await saveReadingPosition("entry-1", 2, "words", 0.5, true);
+  expect(calls[0]!.init.keepalive).toBe(true);
+  expect(JSON.parse(String(calls[0]!.init.body)).operation).toMatchObject({
+    type: "position",
+    block: 2,
+    text: "words",
+    progress: 0.5,
+  });
+});
+
+test("shares body requests only within one snapshot and preserves article order", async () => {
+  snapshot = {
+    version: "1",
+    articles: ["a", "b", "c"].map((id) => ({
+      ...raw,
+      entry: { ...entry, id },
+      content: { ...raw.content, body_key: id === "b" ? "other" : "shared" },
+    })),
+  };
+  const keys: string[] = [];
+  globalThis.fetch = (async (path, init) => {
+    if (!String(path).endsWith("/body/get")) return Response.json(snapshot);
+    const { key } = JSON.parse(String(init?.body));
+    keys.push(key);
+    return Response.json({ key, markdown: `body of ${key}` });
+  }) as typeof fetch;
+  for (let i = 0; i < 2; i++) {
+    const { articles } = await loadLibrary();
+    expect(articles.map(({ entry, markdown }) => [entry.id, markdown])).toEqual(
+      [
+        ["a", "body of shared"],
+        ["b", "body of other"],
+        ["c", "body of shared"],
+      ],
+    );
+  }
+  expect(keys).toEqual(["shared", "other", "shared", "other"]);
+});
+
 for (const invalid of [
   null,
   {},
   { version: "1", articles: {} },
   { version: "1", articles: [null] },
+  { version: "1", folders: {} },
+  { version: "1", tags: [null] },
+  { version: "1", entry_folders: [1] },
+  { version: "1", entry_tags: [[{}]] },
+  { version: "1", articles: [{ ...raw, note: { body: 17 } }] },
+  { version: "1", articles: [{ ...raw, position: { progress: "oops" } }] },
   {
     version: "1",
     articles: [{ ...raw, entry: { ...entry, canonical_url: "not-a-url" } }],

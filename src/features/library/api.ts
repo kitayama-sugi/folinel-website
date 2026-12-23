@@ -1,5 +1,5 @@
 import { ApiError, apiRequest } from "../../lib/api";
-import { getSessionToken } from "../auth/session";
+import { getSessionToken, sessionRevision } from "../auth/session";
 import * as m from "../../paraglide/messages.js";
 
 export type MarkColor = "pink" | "purple" | "blue" | "green" | "yellow";
@@ -107,6 +107,7 @@ async function syncRequest<T>(
   path: string,
   body: unknown,
   signal?: AbortSignal,
+  keepalive?: boolean,
 ) {
   return (
     await apiRequest<T>(path, {
@@ -115,6 +116,7 @@ async function syncRequest<T>(
       authenticated: true,
       syncClient: clientId(),
       signal,
+      keepalive,
     })
   ).body;
 }
@@ -161,9 +163,64 @@ function parseAnchors(value: unknown): Anchor[] {
   return anchors as Anchor[];
 }
 
-export async function loadLibrary(
+async function loadBody(key: string, signal?: AbortSignal): Promise<string> {
+  const body = await syncRequest<{ key: string; markdown: string }>(
+    "/api/v1/account/library/crdt/body/get",
+    { key },
+    signal,
+  );
+  if (!body || body.key !== key || typeof body.markdown !== "string") {
+    return invalidResponse();
+  }
+  return body.markdown;
+}
+
+// Keep only the previous successful snapshot's content-addressed bodies.
+// The loader belongs to a single mounted library, never to a global cache.
+export function createLibraryLoader() {
+  const revision = sessionRevision();
+  let previous = new Map<string, string>();
+  return async (signal?: AbortSignal) => {
+    if (revision !== sessionRevision())
+      throw new DOMException("Session changed", "AbortError");
+    const snapshot = await fetchLibrary(previous, signal);
+    signal?.throwIfAborted();
+    if (revision !== sessionRevision())
+      throw new DOMException("Session changed", "AbortError");
+    const next = new Map<string, string>();
+    let remaining = 16 * 1024 * 1024; // UTF-16 code units, at most ~32 MiB of text.
+    for (const { content, markdown } of snapshot.articles) {
+      const key = content.body_key;
+      if (next.size >= 2000) break;
+      if (
+        next.has(key) ||
+        markdown.length > remaining ||
+        !/^[sp]1:[0-9a-f]{64}$/.test(key)
+      )
+        continue;
+      remaining -= markdown.length;
+      next.set(key, markdown);
+    }
+    previous = next;
+    return snapshot;
+  };
+}
+
+export function loadLibrary(signal?: AbortSignal): Promise<LibrarySnapshot> {
+  return fetchLibrary(new Map(), signal);
+}
+
+async function fetchLibrary(
+  previous: ReadonlyMap<string, string>,
   signal?: AbortSignal,
 ): Promise<LibrarySnapshot> {
+  const revision = sessionRevision();
+  const checkActive = () => {
+    signal?.throwIfAborted();
+    if (revision !== sessionRevision())
+      throw new DOMException("Session changed", "AbortError");
+  };
+  checkActive();
   const response = await apiRequest<{
     version: string;
     articles?: Array<Record<string, unknown>>;
@@ -185,83 +242,116 @@ export async function loadLibrary(
     (source.articles !== undefined && !Array.isArray(source.articles))
   )
     invalidResponse();
+  for (const rows of [
+    source.folders,
+    source.tags,
+    source.entry_folders,
+    source.entry_tags,
+  ]) {
+    if (rows != null && (!Array.isArray(rows) || !rows.every(isRecord))) {
+      invalidResponse();
+    }
+  }
   const rawArticles = source.articles ?? [];
-  const articles = await Promise.all(
-    rawArticles.map(async (raw) => {
-      signal?.throwIfAborted();
-      if (!isRecord(raw) || !isRecord(raw.entry) || !isRecord(raw.content))
+  checkActive();
+  const articles = rawArticles.map((raw) => {
+    if (!isRecord(raw) || !isRecord(raw.entry) || !isRecord(raw.content))
+      return invalidResponse();
+    const entry = raw.entry as unknown as LibraryEntry;
+    const content = raw.content as unknown as LibraryArticle["content"];
+    if (
+      typeof entry.id !== "string" ||
+      !entry.id ||
+      typeof entry.canonical_url !== "string" ||
+      typeof entry.title !== "string" ||
+      typeof entry.author !== "string" ||
+      typeof entry.summary !== "string" ||
+      !Number.isFinite(entry.saved_at) ||
+      typeof content.body_key !== "string" ||
+      !content.body_key
+    )
+      return invalidResponse();
+    try {
+      if (!["https:", "http:"].includes(new URL(entry.canonical_url).protocol))
         return invalidResponse();
-      const entry = raw.entry as unknown as LibraryEntry;
-      const content = raw.content as unknown as LibraryArticle["content"];
+    } catch {
+      return invalidResponse();
+    }
+    const metadata = parseJson(content.result_json);
+    if (!isRecord(metadata)) return invalidResponse();
+    if (
+      raw.note != null &&
+      (!isRecord(raw.note) ||
+        (raw.note.body != null && typeof raw.note.body !== "string"))
+    )
+      return invalidResponse();
+    if (
+      raw.position != null &&
+      (!isRecord(raw.position) ||
+        (raw.position.progress != null &&
+          !Number.isFinite(raw.position.progress)))
+    )
+      return invalidResponse();
+    if (raw.marks !== undefined && !Array.isArray(raw.marks))
+      return invalidResponse();
+    const marks = ((raw.marks ?? []) as unknown[]).map((mark) => {
       if (
-        typeof entry.id !== "string" ||
-        !entry.id ||
-        typeof entry.canonical_url !== "string" ||
-        typeof entry.title !== "string" ||
-        typeof entry.author !== "string" ||
-        typeof entry.summary !== "string" ||
-        !Number.isFinite(entry.saved_at) ||
-        typeof content.body_key !== "string" ||
-        !content.body_key
-      )
-        return invalidResponse();
-      try {
-        if (
-          !["https:", "http:"].includes(new URL(entry.canonical_url).protocol)
-        )
-          return invalidResponse();
-      } catch {
-        return invalidResponse();
-      }
-      const metadata = parseJson(content.result_json);
-      if (!isRecord(metadata)) return invalidResponse();
-      if (raw.marks !== undefined && !Array.isArray(raw.marks))
-        return invalidResponse();
-      const marks = ((raw.marks ?? []) as unknown[]).map((mark) => {
-        if (
-          !isRecord(mark) ||
-          typeof mark.id !== "string" ||
-          typeof mark.quote !== "string" ||
-          !["pink", "purple", "blue", "green", "yellow"].includes(
-            String(mark.color),
-          ) ||
-          !["background", "underline", "wavy"].includes(String(mark.style)) ||
-          (mark.note != null && typeof mark.note !== "string")
-        )
-          return invalidResponse();
-        return {
-          ...mark,
-          has_highlight: asBool(mark.has_highlight as boolean | number),
-          anchors: parseAnchors(mark.anchors_json),
-        } as unknown as Mark;
-      });
-      const body = await syncRequest<{ key: string; markdown: string }>(
-        "/api/v1/account/library/crdt/body/get",
-        { key: content.body_key },
-        signal,
-      );
-      if (
-        !body ||
-        body.key !== content.body_key ||
-        typeof body.markdown !== "string"
+        !isRecord(mark) ||
+        typeof mark.id !== "string" ||
+        typeof mark.quote !== "string" ||
+        !["pink", "purple", "blue", "green", "yellow"].includes(
+          String(mark.color),
+        ) ||
+        !["background", "underline", "wavy"].includes(String(mark.style)) ||
+        (mark.note != null && typeof mark.note !== "string")
       )
         return invalidResponse();
       return {
-        entry: {
-          ...entry,
-          is_read: asBool(entry.is_read),
-          is_starred: asBool(entry.is_starred),
-          is_archived: asBool(entry.is_archived),
-        },
-        content,
-        note: raw.note as LibraryArticle["note"],
-        position: raw.position as LibraryArticle["position"],
-        marks,
-        markdown: body.markdown,
-        metadata,
-      };
-    }),
-  );
+        ...mark,
+        has_highlight: asBool(mark.has_highlight as boolean | number),
+        anchors: parseAnchors(mark.anchors_json),
+      } as unknown as Mark;
+    });
+    return {
+      entry: {
+        ...entry,
+        is_read: asBool(entry.is_read),
+        is_starred: asBool(entry.is_starred),
+        is_archived: asBool(entry.is_archived),
+      },
+      content,
+      note: raw.note as LibraryArticle["note"],
+      position: raw.position as LibraryArticle["position"],
+      marks,
+      markdown: "",
+      metadata,
+    };
+  });
+  const bodies = new Map<string, string>();
+  const keys = new Set(articles.map((article) => article.content.body_key));
+  const queue = keys.values();
+  const controller = new AbortController();
+  const requestSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
+  async function worker() {
+    for (const key of queue) {
+      checkActive();
+      requestSignal.throwIfAborted();
+      const markdown =
+        previous.get(key) ?? (await loadBody(key, requestSignal));
+      bodies.set(key, markdown);
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(8, keys.size) }, worker));
+  } catch (error) {
+    controller.abort();
+    throw error;
+  }
+  checkActive();
+  for (const article of articles)
+    article.markdown = bodies.get(article.content.body_key)!;
   return {
     version: source.version,
     articles,
@@ -275,10 +365,13 @@ export async function loadLibrary(
 export async function writeLibraryOperation(
   entry: string,
   operation: Record<string, unknown>,
+  keepalive = false,
 ) {
   const response = await syncRequest<{ changed: boolean }>(
     "/api/v1/account/library/crdt/extension",
     { operation: { entry, time: savedMicros(), ...operation } },
+    undefined,
+    keepalive,
   );
   if (!response || typeof response.changed !== "boolean") invalidResponse();
   return response;
@@ -391,14 +484,19 @@ export function saveReadingPosition(
   block: number,
   text: string,
   progress: number,
+  keepalive = false,
 ) {
-  return writeLibraryOperation(entry, {
-    type: "position",
-    block,
-    text,
-    fraction: 0,
-    progress,
-  });
+  return writeLibraryOperation(
+    entry,
+    {
+      type: "position",
+      block,
+      text,
+      fraction: 0,
+      progress,
+    },
+    keepalive,
+  );
 }
 
 export function saveArticleNote(entry: string, text: string) {

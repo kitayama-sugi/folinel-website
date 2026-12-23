@@ -16,6 +16,8 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { getAccountSession, signOut } from "../features/auth/api";
 import {
+  getSessionToken,
+  sessionRevision,
   setSessionEmail,
   setSessionToken,
   useSessionToken,
@@ -54,21 +56,21 @@ function AccountPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useQuery({
-    queryKey: ["account", "session"],
+    queryKey: ["account", "session", sessionRevision()],
     queryFn: ({ signal }) => getAccountSession(signal),
     enabled: !!token,
     retry: false,
     staleTime: 30_000,
   });
   const memberships = useQuery({
-    queryKey: ["account", "memberships"],
+    queryKey: ["account", "memberships", sessionRevision()],
     queryFn: ({ signal }) => getMemberships(signal),
     enabled: !!token,
     retry: false,
     staleTime: 30_000,
   });
   const points = useQuery({
-    queryKey: ["account", "ai-points"],
+    queryKey: ["account", "ai-points", sessionRevision()],
     queryFn: ({ signal }) => getAiPoints(signal),
     enabled: !!token,
     retry: false,
@@ -81,10 +83,12 @@ function AccountPage() {
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
       }
+      if (token !== getSessionToken()) return;
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["account"] }),
         queryClient.cancelQueries({ queryKey: ["library"] }),
       ]);
+      if (token !== getSessionToken()) return;
       queryClient.removeQueries({ queryKey: ["account"] });
       queryClient.removeQueries({ queryKey: ["library"] });
       setSessionToken(null);
@@ -94,7 +98,7 @@ function AccountPage() {
     setReady(true);
   }, []);
   useEffect(() => {
-    if (token && session.data?.user.email) {
+    if (token && token === getSessionToken() && session.data?.user.email) {
       setSessionEmail(session.data.user.email);
     }
   }, [token, session.data?.user.email]);

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  setSessionToken,
+  verifySessionUser,
+} from "../src/features/auth/session";
+import {
+  AI_CONFIG_CHANGE_EVENT,
   applyPresetToConfig,
   buildChatRequestBody,
   buildReaderSystemPrompt,
+  buildTranslationPrompt,
   DEFAULT_AI_CONFIG,
   deleteAiConversation,
   deriveConversationTitle,
@@ -13,9 +19,16 @@ import {
   parseOpenAiSseChunk,
   resolveChatEndpoint,
   resolveModelsEndpoint,
+  streamAiCompletion,
   upsertAiConversation,
+  writeAiConfig,
   type AiConversation,
 } from "../src/features/library/ai";
+import {
+  normalizeTranslationLanguage,
+  resolveTranslationLanguage,
+  TRANSLATION_LANGUAGE_OPTIONS,
+} from "../src/features/library/preferences";
 import { resolveAiViewportState } from "../src/features/library/ReaderAiWorkspace";
 
 describe("reader AI endpoint resolution", () => {
@@ -219,6 +232,109 @@ describe("reader AI history management", () => {
 });
 
 describe("reader AI prompt & SSE parsing", () => {
+  it("only notifies listeners when the AI config was stored", () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "window",
+    );
+    const events: string[] = [];
+    let blocked = false;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        localStorage: {
+          setItem() {
+            if (blocked) throw new Error("storage unavailable");
+          },
+        },
+        dispatchEvent: (event: Event) => events.push(event.type),
+      },
+    });
+    try {
+      setSessionToken("test-session");
+      verifySessionUser("test-session", "user");
+      writeAiConfig(DEFAULT_AI_CONFIG);
+      expect(events).toEqual([AI_CONFIG_CHANGE_EVENT]);
+      blocked = true;
+      writeAiConfig(DEFAULT_AI_CONFIG);
+      expect(events).toEqual([AI_CONFIG_CHANGE_EVENT]);
+    } finally {
+      setSessionToken(null);
+      if (originalWindow)
+        Object.defineProperty(globalThis, "window", originalWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
+  async function readStream(
+    protocol: "openai" | "anthropic",
+    chunks: string[],
+    onDelta: (delta: { content?: string }) => void,
+  ) {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const chunk of chunks) {
+              controller.enqueue(new TextEncoder().encode(chunk));
+            }
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )) as typeof fetch;
+    try {
+      return await streamAiCompletion({
+        config: { ...DEFAULT_AI_CONFIG, protocol, apiKey: "mock" },
+        systemPrompt: "",
+        messages: [],
+        onDelta,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  for (const protocol of ["openai", "anthropic"] as const) {
+    const delta =
+      protocol === "openai"
+        ? { choices: [{ delta: { content: "partial" } }] }
+        : {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "partial" },
+          };
+    it(`rejects explicit ${protocol} errors even after a partial answer`, async () => {
+      const seen: string[] = [];
+      await expect(
+        readStream(
+          protocol,
+          [
+            `data: ${JSON.stringify(delta)}\n\n`,
+            protocol === "openai" ? 'data: {"er' : 'data: {"type":"error","er',
+            'ror":{"message":"provider overloaded"}}',
+          ],
+          (value) => seen.push(value.content!),
+        ),
+      ).rejects.toThrow("provider overloaded");
+      expect(seen).toEqual(["partial"]);
+    });
+    it(`keeps ${protocol} extension and completion events compatible`, async () => {
+      const result = await readStream(
+        protocol,
+        [
+          'data: {"type":"ping"}\r\n\r\n',
+          `data: ${JSON.stringify(delta)}\n\n`,
+          protocol === "openai"
+            ? "data: [DONE]"
+            : 'data: {"type":"message_stop"}',
+        ],
+        () => {},
+      );
+      expect(result.content).toBe("partial");
+    });
+  }
+
   it("builds system prompt with article title, focused quote, and excerpt", () => {
     const prompt = buildReaderSystemPrompt({
       articleTitle: "Design Systems",
@@ -427,5 +543,51 @@ describe("reader AI mobile viewport state", () => {
     expect(settledKeyboard.isTransientCollapse).toBe(false);
     expect(settledKeyboard.isKeyboardOpen).toBe(true);
     expect(settledKeyboard.shouldAnimateComposerRise).toBe(true);
+  });
+});
+
+describe("selection translation preferences and prompt", () => {
+  it("normalizes stored translation target languages safely", () => {
+    expect(normalizeTranslationLanguage("auto")).toBe("auto");
+    expect(normalizeTranslationLanguage("zh-CN")).toBe("zh-CN");
+    expect(normalizeTranslationLanguage("ja")).toBe("ja");
+    expect(normalizeTranslationLanguage("invalid")).toBe("auto");
+    expect(normalizeTranslationLanguage(null)).toBe("auto");
+    expect(normalizeTranslationLanguage(123)).toBe("auto");
+  });
+
+  it("resolves auto target language from app locale and respects explicit choices", () => {
+    expect(resolveTranslationLanguage("auto", "zh").code).toBe("zh-CN");
+    expect(resolveTranslationLanguage("auto", "en").code).toBe("en");
+    expect(resolveTranslationLanguage("auto", "en-US").code).toBe("en");
+    expect(resolveTranslationLanguage("ja", "zh")).toEqual(
+      TRANSLATION_LANGUAGE_OPTIONS.find((item) => item.code === "ja"),
+    );
+    expect(resolveTranslationLanguage("zh-TW", "en").nativeLabel).toBe(
+      "繁體中文",
+    );
+  });
+
+  it("builds a concise translation prompt with optional article context", () => {
+    const withTitle = buildTranslationPrompt({
+      text: "  Hello world  ",
+      targetLanguageName: "Simplified Chinese",
+      articleTitle: "Distributed Systems",
+    });
+    expect(withTitle.userPrompt).toBe("Hello world");
+    expect(withTitle.systemPrompt).toContain("Simplified Chinese");
+    expect(withTitle.systemPrompt).toContain("Output only the translation");
+    expect(withTitle.systemPrompt).toContain(
+      "Article title for context: Distributed Systems",
+    );
+
+    const withoutTitle = buildTranslationPrompt({
+      text: "Bonjour",
+      targetLanguageName: "English",
+    });
+    expect(withoutTitle.systemPrompt).toContain("English");
+    expect(withoutTitle.systemPrompt).not.toContain(
+      "Article title for context:",
+    );
   });
 });

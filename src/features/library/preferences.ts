@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { LibrarySort, LibraryViewMode } from "./model";
+import { readLocalValue, writeLocalValue } from "./storage";
 
 export type ReaderFontFamily = "sans" | "serif" | "mono";
 export type ReaderLineHeight = "compact" | "standard" | "relaxed";
@@ -29,7 +30,7 @@ export const MAX_FONT_SIZE = 24;
 export function readStoredAppearance(): ReaderAppearance {
   if (typeof window === "undefined") return DEFAULT_APPEARANCE;
   try {
-    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    const raw = readLocalValue(APPEARANCE_STORAGE_KEY).value;
     if (!raw) return DEFAULT_APPEARANCE;
     const parsed = JSON.parse(raw) as Partial<ReaderAppearance>;
     const font: ReaderFontFamily =
@@ -58,7 +59,7 @@ export function readStoredAppearance(): ReaderAppearance {
 export function writeStoredAppearance(next: ReaderAppearance): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
+    writeLocalValue(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
   } catch {
     /* Ignore storage errors */
   }
@@ -101,40 +102,105 @@ export function appearanceCssVars(appearance: ReaderAppearance): CSSProperties {
 }
 
 export function readStoredViewMode(): LibraryViewMode {
-  if (typeof window === "undefined") return "grid";
-  try {
-    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "list"
-      ? "list"
-      : "grid";
-  } catch {
-    return "grid";
-  }
+  return readLocalValue(VIEW_MODE_STORAGE_KEY).value === "list"
+    ? "list"
+    : "grid";
 }
 
 export function writeStoredViewMode(next: LibraryViewMode): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
-  } catch {
-    /* Ignore storage errors */
-  }
+  writeLocalValue(VIEW_MODE_STORAGE_KEY, next);
 }
 
 export function readStoredSort(): LibrarySort {
-  if (typeof window === "undefined") return "newest";
-  try {
-    const stored = window.localStorage.getItem(SORT_MODE_STORAGE_KEY);
-    return stored === "oldest" || stored === "title" ? stored : "newest";
-  } catch {
-    return "newest";
-  }
+  const stored = readLocalValue(SORT_MODE_STORAGE_KEY).value;
+  return stored === "oldest" || stored === "title" ? stored : "newest";
 }
 
 export function writeStoredSort(next: LibrarySort): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(SORT_MODE_STORAGE_KEY, next);
-  } catch {
-    /* Ignore storage errors */
+  writeLocalValue(SORT_MODE_STORAGE_KEY, next);
+}
+
+export type TranslationTargetLanguage =
+  "auto" | "zh-CN" | "zh-TW" | "en" | "ja" | "ko" | "fr" | "de" | "es";
+
+export type ResolvedTranslationLanguage = Exclude<
+  TranslationTargetLanguage,
+  "auto"
+>;
+
+export interface TranslationLanguageOption {
+  code: ResolvedTranslationLanguage;
+  nativeLabel: string;
+  promptName: string;
+}
+
+export const TRANSLATION_LANGUAGE_STORAGE_KEY =
+  "lateron.reader.translation-language.v1";
+export const TRANSLATION_LANGUAGE_CHANGE_EVENT =
+  "lateron-translation-language-change";
+export const DEFAULT_TRANSLATION_LANGUAGE: TranslationTargetLanguage = "auto";
+
+export const TRANSLATION_LANGUAGE_OPTIONS: readonly TranslationLanguageOption[] =
+  [
+    {
+      code: "zh-CN",
+      nativeLabel: "简体中文",
+      promptName: "Simplified Chinese",
+    },
+    {
+      code: "zh-TW",
+      nativeLabel: "繁體中文",
+      promptName: "Traditional Chinese",
+    },
+    { code: "en", nativeLabel: "English", promptName: "English" },
+    { code: "ja", nativeLabel: "日本語", promptName: "Japanese" },
+    { code: "ko", nativeLabel: "한국어", promptName: "Korean" },
+    { code: "fr", nativeLabel: "Français", promptName: "French" },
+    { code: "de", nativeLabel: "Deutsch", promptName: "German" },
+    { code: "es", nativeLabel: "Español", promptName: "Spanish" },
+  ] as const;
+
+const VALID_TRANSLATION_LANGUAGES = new Set<string>([
+  "auto",
+  ...TRANSLATION_LANGUAGE_OPTIONS.map((item) => item.code),
+]);
+
+export function normalizeTranslationLanguage(
+  raw: unknown,
+): TranslationTargetLanguage {
+  return typeof raw === "string" && VALID_TRANSLATION_LANGUAGES.has(raw)
+    ? (raw as TranslationTargetLanguage)
+    : DEFAULT_TRANSLATION_LANGUAGE;
+}
+
+export function readStoredTranslationLanguage(): TranslationTargetLanguage {
+  return normalizeTranslationLanguage(
+    readLocalValue(TRANSLATION_LANGUAGE_STORAGE_KEY).value,
+  );
+}
+
+export function writeStoredTranslationLanguage(
+  next: TranslationTargetLanguage,
+): TranslationTargetLanguage {
+  const normalized = normalizeTranslationLanguage(next);
+  if (writeLocalValue(TRANSLATION_LANGUAGE_STORAGE_KEY, normalized)) {
+    window.dispatchEvent(new Event(TRANSLATION_LANGUAGE_CHANGE_EVENT));
   }
+  return normalized;
+}
+
+export function resolveTranslationLanguage(
+  preference: TranslationTargetLanguage,
+  appLocale: string,
+): TranslationLanguageOption {
+  const targetCode: ResolvedTranslationLanguage =
+    preference === "auto"
+      ? appLocale.toLowerCase().startsWith("en")
+        ? "en"
+        : "zh-CN"
+      : preference;
+  return (
+    TRANSLATION_LANGUAGE_OPTIONS.find((item) => item.code === targetCode) ??
+    TRANSLATION_LANGUAGE_OPTIONS[0]!
+  );
 }

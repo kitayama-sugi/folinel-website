@@ -10,7 +10,7 @@ import {
   Highlighter,
   Star,
 } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import type { LibraryArticle } from "./api";
 import {
   articleHostname,
@@ -72,7 +72,10 @@ export function LibraryItemCard({
   const [coverFailed, setCoverFailed] = useState(false);
   const entry = article.entry;
   const source = articleHostname(entry.canonical_url);
-  const readingMinutes = estimateReadingMinutes(article.markdown);
+  const readingMinutes = useMemo(
+    () => estimateReadingMinutes(article.markdown),
+    [article.markdown],
+  );
   const progress = clampProgress(article.position?.progress);
   const progressPercent = Math.round(progress * 100);
   const isUnread = !entry.is_read && !entry.is_archived;

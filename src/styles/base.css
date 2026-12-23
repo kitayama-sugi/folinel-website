@@ -1,0 +1,123 @@
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI",
+    sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI",
+    sans-serif;
+  --ink: #181817;
+  --ink-secondary: #555552;
+  --ink-subtle: #62625e;
+  --muted: #767671;
+  --muted-weak: #b4b4ad;
+  --line: #e8e8e4;
+  --line-strong: #d4d4ce;
+  --line-hover: #bebeb7;
+  --paper: #ffffff;
+  --surface: #f7f7f5;
+  --surface-alt: #f2f2ef;
+  --surface-hover: #fcfcfb;
+  --nav-bg: rgba(255, 255, 255, 0.9);
+  --cta-bg: #181817;
+  --cta-bg-hover: #2f2f2c;
+  --cta-fg: #ffffff;
+  --accent: #2554c7;
+  --accent-soft: #eaf0fc;
+  --accent-border: #d2dff9;
+  --notice-bg: #f5f8fe;
+  --notice-border: #d7e2f8;
+  --notice-ink: #294173;
+  --pro-tint: #f8fafe;
+  --pro-card-bg: linear-gradient(180deg, #ffffff 0%, #fafaf8 100%);
+  --pro-card-border: #181817;
+  --success-bg: #edf7f0;
+  --success-ink: #24633a;
+  --success-dot: #3d8b55;
+  --danger: #c1392b;
+  --danger-bg: #fdf1f0;
+  --danger-border: #f3cbc7;
+  --shadow-sm: 0 1px 2px rgba(24, 24, 23, 0.06);
+  --shadow-icon:
+    0 1px 2px rgba(24, 24, 23, 0.06), 0 12px 28px -10px rgba(24, 24, 23, 0.16);
+  --shadow-auth-icon: 0 6px 16px -6px rgba(24, 24, 23, 0.16);
+  --shadow-card: 0 12px 32px -24px rgba(24, 24, 23, 0.18);
+  --shadow-pro: 0 20px 44px -30px rgba(24, 24, 23, 0.28);
+  --shadow-menu: 0 14px 30px rgba(24, 24, 23, 0.08);
+  --chart-grid: #e8e8e4;
+  --chart-axis: #767671;
+  --chart-stroke: #697e60;
+  --chart-fill: #e4ebdb;
+
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #ebebe8;
+  --ink-secondary: #a8a8a3;
+  --ink-subtle: #969690;
+  --muted: #84847f;
+  --muted-weak: #585854;
+  --line: #2c2c2a;
+  --line-strong: #3c3c38;
+  --line-hover: #52524d;
+  --paper: #1c1c1b;
+  --surface: #161615;
+  --surface-alt: #242423;
+  --surface-hover: #252524;
+  --nav-bg: rgba(28, 28, 27, 0.88);
+  --cta-bg: #ebebe8;
+  --cta-bg-hover: #d8d8d3;
+  --cta-fg: #141413;
+  --accent: #8eb2f6;
+  --accent-soft: #1d3157;
+  --accent-border: #2c4678;
+  --notice-bg: #17233a;
+  --notice-border: #2a426e;
+  --notice-ink: #c6dafb;
+  --pro-tint: #192234;
+  --pro-card-bg: linear-gradient(180deg, #212120 0%, #191918 100%);
+  --pro-card-border: #4a4a46;
+  --success-bg: #172d1f;
+  --success-ink: #7dd39b;
+  --success-dot: #4ea86d;
+  --danger: #f07b71;
+  --danger-bg: #361d1b;
+  --danger-border: #5a2c28;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-icon:
+    0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -12px rgba(0, 0, 0, 0.72);
+  --shadow-auth-icon: 0 8px 20px -8px rgba(0, 0, 0, 0.65);
+  --shadow-card: 0 16px 36px -24px rgba(0, 0, 0, 0.7);
+  --shadow-pro: 0 24px 48px -28px rgba(0, 0, 0, 0.8);
+  --shadow-menu: 0 16px 32px rgba(0, 0, 0, 0.45);
+  --chart-grid: #2c2c2a;
+  --chart-axis: #969690;
+  --chart-stroke: #8eb882;
+  --chart-fill: #273425;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}

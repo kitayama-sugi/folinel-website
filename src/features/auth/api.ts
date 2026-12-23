@@ -1,6 +1,6 @@
 import { ApiError, apiRequest } from "../../lib/api";
 import * as m from "../../paraglide/messages.js";
-import { getSessionToken, setSessionToken } from "./session";
+import { getSessionToken, setSessionToken, verifySessionUser } from "./session";
 
 export interface CodeDelivery {
   expiresAt: string;
@@ -105,8 +105,14 @@ export async function getAccountSession(signal?: AbortSignal) {
     if (getSessionToken() === token) setSessionToken(null);
     throw new ApiError(m.auth_error_session_expired(), 401, "UNAUTHORIZED");
   }
-  if (!body?.user?.id || !body.user.email || !body.session?.id)
+  if (
+    typeof body?.user?.id !== "string" ||
+    !body.user.id.trim() ||
+    !body.user.email ||
+    !body.session?.id
+  )
     throw new ApiError(m.auth_error_session_invalid(), 502, "INVALID_RESPONSE");
+  if (!signal?.aborted) verifySessionUser(token, body.user.id);
   return body;
 }
 export async function signOut() {

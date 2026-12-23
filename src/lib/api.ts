@@ -19,6 +19,7 @@ interface RequestOptions {
   authenticated?: boolean;
   syncClient?: string;
   signal?: AbortSignal;
+  keepalive?: boolean;
 }
 
 export async function apiRequest<T>(
@@ -52,6 +53,7 @@ export async function apiRequest<T>(
         : {}),
       credentials: "omit",
       cache: "no-store",
+      keepalive: options.keepalive,
       signal: options.signal
         ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
         : AbortSignal.timeout(15_000),
@@ -67,6 +69,7 @@ export async function apiRequest<T>(
   try {
     body = await response.json();
   } catch {
+    if (options.signal?.aborted) throw options.signal.reason;
     throw new ApiError(
       m.api_error_invalid_response(),
       response.status,

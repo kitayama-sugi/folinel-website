@@ -51,6 +51,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
+      location: new URL("https://example.org/en/account"),
       localStorage: createMockStorage(storage),
       sessionStorage: createMockStorage(legacySessionStorage),
     },
@@ -160,6 +161,21 @@ describe("website API transport", () => {
     controller.abort(reason);
     globalThis.fetch = (async () => {
       throw reason;
+    }) as typeof fetch;
+    await expect(
+      apiRequest("/api/auth/get-session", { signal: controller.signal }),
+    ).rejects.toBe(reason);
+  });
+  test("cancellation during body consumption keeps the caller's reason", async () => {
+    const controller = new AbortController();
+    const reason = new Error("cancelled while reading");
+    globalThis.fetch = (async () => {
+      const result = Response.json({});
+      result.json = async () => {
+        controller.abort(reason);
+        throw reason;
+      };
+      return result;
     }) as typeof fetch;
     await expect(
       apiRequest("/api/auth/get-session", { signal: controller.signal }),
@@ -334,6 +350,39 @@ describe("account management contracts", () => {
 });
 
 describe("browser session isolation", () => {
+  for (const key of ["localStorage", "sessionStorage"] as const) {
+    test(`blocked ${key} getter does not interrupt session notifications`, () => {
+      const original = Object.getOwnPropertyDescriptor(window, key)!;
+      if (key === "localStorage") {
+        window.sessionStorage.setItem("lateron.website.session.v1", "legacy");
+      }
+      let notifications = 0;
+      const unsubscribe = subscribeSession(() => notifications++);
+      Object.defineProperty(window, key, {
+        configurable: true,
+        get() {
+          throw new DOMException("blocked", "SecurityError");
+        },
+      });
+      try {
+        setSessionToken("signed-token", "reader@example.com");
+        expect(getSessionToken()).toBe("signed-token");
+        expect(getSessionEmail()).toBe("reader@example.com");
+        setSessionToken(null);
+        expect(getSessionToken()).toBeNull();
+        expect(getSessionEmail()).toBeNull();
+        expect(notifications).toBe(2);
+        if (key === "localStorage") {
+          expect(
+            window.sessionStorage.getItem("lateron.website.session.v1"),
+          ).toBeNull();
+        }
+      } finally {
+        unsubscribe();
+        Object.defineProperty(window, key, original);
+      }
+    });
+  }
   test("persists session token and email in localStorage and clears both on sign-out", () => {
     setSessionToken("signed-token", "reader@example.com");
     expect(getSessionToken()).toBe("signed-token");

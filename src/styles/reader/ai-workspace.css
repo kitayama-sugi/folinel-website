@@ -1,0 +1,408 @@
+/* Full-screen Reader AI Workspace */
+@keyframes ai-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ai-caret-blink {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  52%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.ai-workspace {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--ai-backdrop-height, 100%);
+  min-height: 100%;
+  z-index: 80;
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ai-workspace-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--ai-vv-height, 100%);
+  transform: translate3d(0, var(--ai-vv-top, 0px), 0);
+  display: flex;
+  overflow: hidden;
+  background: var(--paper);
+}
+.ai-workspace-frame.is-viewport-animating {
+  transition:
+    height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ai-workspace-frame.is-viewport-animating.is-viewport-closing {
+  transition:
+    height 0.21s cubic-bezier(0.4, 0, 0.2, 1) 0.04s,
+    transform 0.21s cubic-bezier(0.4, 0, 0.2, 1) 0.04s;
+}
+.ai-sidebar-backdrop {
+  display: none;
+}
+
+/* Sidebar */
+.ai-sidebar {
+  width: 0;
+  min-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 0 solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.14s ease,
+    border-right-width 0.14s ease;
+}
+.ai-sidebar.is-open {
+  width: 268px;
+  min-width: 268px;
+  opacity: 1;
+  pointer-events: auto;
+  border-right-width: 1px;
+}
+.ai-sidebar-head {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+.ai-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.ai-icon-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.ai-sidebar-actions {
+  flex-shrink: 0;
+  display: grid;
+  gap: 8px;
+  padding: 2px 12px 10px;
+}
+.ai-new-chat-btn {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+.ai-new-chat-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.ai-history-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--muted);
+}
+.ai-history-search:focus-within {
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+.ai-history-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.ai-history-search input::placeholder {
+  color: var(--muted);
+}
+
+.ai-history-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-history-empty {
+  margin: auto 8px;
+  padding: 20px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ai-history-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  transition: background-color 0.14s ease;
+}
+.ai-history-item:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.ai-history-item.is-active {
+  background: var(--paper);
+}
+.ai-history-item-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 30px 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-history-item-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-history-item-time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ai-history-delete {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.ai-history-item:hover .ai-history-delete,
+.ai-history-item:focus-within .ai-history-delete {
+  opacity: 1;
+}
+.ai-history-delete:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ai-sidebar-foot {
+  flex-shrink: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+.ai-history-clear-btn {
+  width: 100%;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.ai-history-clear-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Main Stage */
+.ai-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.ai-topbar {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--paper);
+}
+.ai-topbar-left,
+.ai-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Thread */
+.ai-thread-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.ai-thread-inner {
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: 12px 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ai-quote-card {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.ai-quote-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ai-quote-toggle:hover {
+  color: var(--ink);
+}
+.ai-quote-card-body {
+  margin: 8px 0 0;
+  padding: 2px 0 2px 12px;
+  max-height: 140px;
+  overflow-y: auto;
+  border-left: 2px solid var(--line-strong);
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+/* Welcome & Quick Chips */
+.ai-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 0 8px;
+}
+.ai-welcome h2 {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.ai-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 520px;
+}
+.ai-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.ai-quick-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}

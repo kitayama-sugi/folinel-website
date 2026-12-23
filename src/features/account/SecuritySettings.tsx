@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useResendCountdown, retrySeconds } from "../auth/hooks";
-import { setSessionEmail } from "../auth/session";
+import { sessionRevision, setSessionEmail } from "../auth/session";
 import { errorMessage } from "../../lib/api";
 import * as m from "../../paraglide/messages.js";
 import { changePassword, confirmEmailChange, requestEmailChange } from "./api";
@@ -65,9 +65,11 @@ export function SecuritySettings({ email }: { email: string }) {
     setEmailNotice("");
     sendEmail.reset();
     try {
+      const revision = sessionRevision();
       const user = await confirmEmail.mutateAsync();
+      if (sessionRevision() !== revision) return;
       queryClient.setQueryData(
-        ["account", "session"],
+        ["account", "session", revision],
         (old: { user: Record<string, unknown> } | undefined) =>
           old
             ? {
