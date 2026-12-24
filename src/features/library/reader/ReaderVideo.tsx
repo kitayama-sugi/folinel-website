@@ -46,6 +46,37 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+export function resolveDirectVideoOpenUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export function pickDirectVideoOpenUrl(
+  sources: readonly ReaderVideoSource[],
+  activeSource?: ReaderVideoSource,
+): string | undefined {
+  const candidates = activeSource ? [activeSource, ...sources] : sources;
+  const seen = new Set<string>();
+  for (const source of candidates) {
+    if (source.isExpired || source.hasSplitAudio || isHlsSource(source)) {
+      continue;
+    }
+    const openUrl = resolveDirectVideoOpenUrl(source.url);
+    if (!openUrl || seen.has(openUrl)) continue;
+    seen.add(openUrl);
+    return openUrl;
+  }
+  return undefined;
+}
+
 export function ReaderVideo({
   media,
   sources,
@@ -438,6 +469,10 @@ export function ReaderVideo({
       }
     }
   };
+  const directVideoOpenUrl = pickDirectVideoOpenUrl(
+    availableSources,
+    activeSource,
+  );
   const showPosterImage = Boolean(posterUrl && !posterFailed);
   const errorText = allExpired
     ? m.reader_media_video_expired()
@@ -662,6 +697,17 @@ export function ReaderVideo({
                         })}
                       </span>
                     </button>
+                  )}
+                  {directVideoOpenUrl && (
+                    <a
+                      className={`reader-media-action-btn ${!embed ? "is-primary" : ""}`}
+                      href={directVideoOpenUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink size={13} aria-hidden="true" />
+                      <span>{m.reader_media_open_video_link()}</span>
+                    </a>
                   )}
                 </div>
               </div>

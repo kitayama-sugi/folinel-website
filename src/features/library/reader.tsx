@@ -2,9 +2,11 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  CloudOff,
   Folder,
   Hash,
   PanelRight,
+  RefreshCw,
   Sparkles,
   Type,
 } from "lucide-react";
@@ -68,6 +70,7 @@ import { useSelectionTranslation } from "./reader/useSelectionTranslation";
 import { useReaderHighlights } from "./reader/useReaderHighlights";
 import { ReaderMenus, type ReaderToolbarMenu } from "./reader/ReaderMenus";
 import { useReadingProgress } from "./reader/useReadingProgress";
+import { useArticleBody } from "./reader/useArticleBody";
 
 export { rangeForAnchor, selectedAnchors };
 
@@ -228,6 +231,7 @@ export function LibraryReader({
     [onChanged],
   );
 
+  const body = useArticleBody(article);
   const mediaIndex = useMemo(
     () =>
       createReaderMediaIndex(
@@ -238,8 +242,8 @@ export function LibraryReader({
     [article.entry.canonical_url, article.entry.cover_url, article.metadata],
   );
   const blocks = useMemo(
-    () => tokenBlocks(article.markdown, mediaIndex.canonicalUrl),
-    [article.markdown, mediaIndex.canonicalUrl],
+    () => tokenBlocks(body.markdown, mediaIndex.canonicalUrl),
+    [body.markdown, mediaIndex.canonicalUrl],
   );
   const inlineMediaUrls = useMemo(
     () => collectInlineMediaUrls(blocks),
@@ -297,6 +301,7 @@ export function LibraryReader({
     entryId: article.entry.id,
     savedProgress: article.position?.progress,
     blocks,
+    ready: body.isReady,
     scrollRef,
     markdownRef,
     mounted,
@@ -396,7 +401,12 @@ export function LibraryReader({
     menuRef: selectionMenuRef,
     articleId: article.entry.id,
     layoutKey: appearanceLayoutKey,
-    disabled: composer !== null || aiOpen || preferencesOpen || lightbox !== null,
+    disabled:
+      !body.isReady ||
+      composer !== null ||
+      aiOpen ||
+      preferencesOpen ||
+      lightbox !== null,
     suppressSelectionPaint: isSelectionHighlighted,
     computeAnchors: selectedAnchors,
     onSelectionChange: (next) => {
@@ -511,8 +521,8 @@ export function LibraryReader({
   const savedDate = formatDateValue(article.entry.saved_at);
   const displayDate = publishedDate ?? savedDate ?? "";
   const { readingMinutes, wordCount } = useMemo(
-    () => estimateReadingStats(article.markdown),
-    [article.markdown],
+    () => estimateReadingStats(body.markdown),
+    [body.markdown],
   );
 
   const readerStyle = useMemo(
@@ -719,29 +729,75 @@ export function LibraryReader({
               <div className="reader-byline">
                 <span>{article.entry.author || hostname}</span>
                 {displayDate && <span>{displayDate}</span>}
-                <span>
-                  {m.reader_minutes({ minutes: String(readingMinutes) })}
-                </span>
+                {body.isReady && (
+                  <span>
+                    {m.reader_minutes({ minutes: String(readingMinutes) })}
+                  </span>
+                )}
               </div>
               {article.entry.summary && (
                 <p className="reader-summary">{article.entry.summary}</p>
               )}
             </header>
-            <ReaderMarkdown
-              markdownRef={markdownRef}
-              blocks={blocks}
-              marks={effectiveMarks}
-              markdown={article.markdown}
-              layoutKey={highlightLayoutKey}
-              mediaIndex={mediaIndex}
-              onOpenLightbox={openLightbox}
-            />
-            <ReaderMediaSection
-              mediaIndex={mediaIndex}
-              inlineUrls={inlineMediaUrls}
-              entryKind={article.entry.kind}
-              onOpenLightbox={openLightbox}
-            />
+            {body.isLoading ? (
+              <div
+                className="reader-body-skeleton"
+                role="status"
+                aria-label={m.reader_body_loading()}
+              >
+                <div className="skeleton-line" style={{ width: "92%", height: 14 }} />
+                <div className="skeleton-line" style={{ width: "100%", height: 14 }} />
+                <div className="skeleton-line" style={{ width: "86%", height: 14 }} />
+                <div className="reader-body-skeleton-gap" />
+                <div className="skeleton-line" style={{ width: "96%", height: 14 }} />
+                <div className="skeleton-line" style={{ width: "89%", height: 14 }} />
+                <div className="skeleton-line" style={{ width: "74%", height: 14 }} />
+                <div className="reader-body-skeleton-gap" />
+                <div className="skeleton-line" style={{ width: "94%", height: 14 }} />
+                <div className="skeleton-line" style={{ width: "82%", height: 14 }} />
+              </div>
+            ) : body.error != null ? (
+              <div className="reader-body-error" role="alert">
+                <div className="reader-body-error-head">
+                  <CloudOff size={16} aria-hidden="true" />
+                  <span>{m.reader_body_load_failed()}</span>
+                </div>
+                <p className="reader-body-error-desc">
+                  {errorMessage(body.error)}
+                </p>
+                <button
+                  type="button"
+                  className="cta-secondary cta-sm"
+                  disabled={body.isFetching}
+                  onClick={body.retry}
+                >
+                  <RefreshCw
+                    size={14}
+                    className={body.isFetching ? "is-spinning" : ""}
+                    aria-hidden="true"
+                  />
+                  {m.account_reload()}
+                </button>
+              </div>
+            ) : (
+              <>
+                <ReaderMarkdown
+                  markdownRef={markdownRef}
+                  blocks={blocks}
+                  marks={effectiveMarks}
+                  markdown={body.markdown}
+                  layoutKey={highlightLayoutKey}
+                  mediaIndex={mediaIndex}
+                  onOpenLightbox={openLightbox}
+                />
+                <ReaderMediaSection
+                  mediaIndex={mediaIndex}
+                  inlineUrls={inlineMediaUrls}
+                  entryKind={article.entry.kind}
+                  onOpenLightbox={openLightbox}
+                />
+              </>
+            )}
           </article>
           {selectionVisuals &&
             !composer &&
@@ -1015,7 +1071,7 @@ export function LibraryReader({
             <ReaderAiWorkspace
               articleId={article.entry.id}
               articleTitle={article.entry.title || hostname}
-              articleMarkdown={article.markdown}
+              articleMarkdown={body.markdown}
               initialQuote={aiInitialQuote}
               onCopyText={writeClipboardText}
               onClose={() => setAiOpen(false)}

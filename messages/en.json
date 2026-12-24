@@ -844,6 +844,7 @@
   "extension_response": "Unable to verify the server response. Refresh to review again.",
   "reader_media_play_video": "Play video",
   "reader_media_open_original": "Open original",
+  "reader_media_open_video_link": "Open video in new tab",
   "reader_media_retry": "Retry",
   "reader_media_use_embed": "Play with {provider}",
   "reader_media_use_direct": "Use direct stream",
@@ -873,5 +874,7 @@
   "reader_media_lightbox_rotate": "Rotate 90°",
   "reader_media_lightbox_download": "Download image",
   "reader_media_lightbox_open_original": "Open in new tab",
-  "reader_media_lightbox_view": "View image fullscreen"
+  "reader_media_lightbox_view": "View image fullscreen",
+  "reader_body_loading": "Loading article…",
+  "reader_body_load_failed": "Couldn't load article content"
 }

@@ -6,6 +6,8 @@ import {
   createTag,
   deleteFolder,
   deleteTag,
+  isContentAddressedBodyKey,
+  loadArticleBody,
   loadLibrary,
   removeHighlight,
   saveArticleNote,
@@ -18,6 +20,7 @@ import {
   updateFolder,
   updateTag,
 } from "../src/features/library/api";
+import { resolveArticleBodyFetchPlan } from "../src/features/library/reader/useArticleBody";
 
 const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -100,7 +103,7 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, "window");
 });
 
-test("library loads authenticated snapshot and body with sync headers and normalizes flags and anchors", async () => {
+test("library loads authenticated snapshot without eagerly fetching article bodies", async () => {
   const result = await loadLibrary();
   expect(result.version).toBe("1");
   expect(result.articles[0].entry).toMatchObject({
@@ -112,20 +115,20 @@ test("library loads authenticated snapshot and body with sync headers and normal
     has_highlight: true,
     anchors: [anchor],
   });
-  expect(result.articles[0].markdown).toBe("Hello world");
+  expect(result.articles[0].markdown).toBe("");
   expect(result.articles[0].metadata).toEqual({ publishedAt: "2026-01-01" });
-  expect(calls).toHaveLength(2);
-  for (const { path, init } of calls) {
-    expect(path).toStartWith("/api/v1/account/library/crdt/");
-    expect(init.method).toBe("POST");
-    expect(init.headers).toMatchObject({
-      Authorization: "Bearer library-test-token",
-      "x-folinel-sync-version": "1",
-    });
-    expect(new Headers(init.headers).get("x-folinel-sync-client")).toBeTruthy();
-    expect(init.credentials).toBe("omit");
-    expect(init.cache).toBe("no-store");
-  }
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.path).toBe("/api/v1/account/library/crdt/extension");
+  expect(calls[0]!.init.method).toBe("POST");
+  expect(calls[0]!.init.headers).toMatchObject({
+    Authorization: "Bearer library-test-token",
+    "x-folinel-sync-version": "1",
+  });
+  expect(
+    new Headers(calls[0]!.init.headers).get("x-folinel-sync-client"),
+  ).toBeTruthy();
+  expect(calls[0]!.init.credentials).toBe("omit");
+  expect(calls[0]!.init.cache).toBe("no-store");
 });
 
 test("empty library succeeds without fetching bodies", async () => {
@@ -143,74 +146,94 @@ function libraryRows(count: number) {
   }));
 }
 
-test("bounded workers reuse only current, immutable bodies across successful refreshes", async () => {
+test("multi-article snapshot refresh makes zero body/get requests and pins session", async () => {
   const rows = libraryRows(23);
   const loader = createLibraryLoader();
-  let active = 0,
-    peak = 0;
-  const fetched: string[] = [];
+  const fetchedBodies: string[] = [];
   globalThis.fetch = (async (url, init) => {
     if (!String(url).endsWith("/body/get"))
       return Response.json({ version: "1", articles: rows });
     const { key } = JSON.parse(String(init?.body));
-    fetched.push(key);
-    peak = Math.max(peak, ++active);
-    await Promise.resolve();
-    active--;
+    fetchedBodies.push(key);
     return Response.json({ key, markdown: key });
   }) as typeof fetch;
-  const snapshot = await loader();
-  expect(peak).toBe(8);
-  expect(snapshot.articles.map((a) => a.markdown)).toEqual(
-    rows.map((r) => r.content.body_key),
-  );
-  fetched.length = 0;
+
+  const result = await loader();
+  expect(result.articles).toHaveLength(rows.length);
+  expect(result.articles.every((a) => a.markdown === "")).toBe(true);
+  expect(fetchedBodies).toEqual([]);
+
   await loader();
-  expect(fetched).toEqual([]);
-  rows[1]!.content.body_key = digest(42);
-  rows[2]!.content.body_key = "mutable";
-  await loader();
-  await loader();
-  expect(fetched).toEqual([digest(42), "mutable", "mutable"]);
+  expect(fetchedBodies).toEqual([]);
+
   setSessionToken("different");
   await expect(loader()).rejects.toMatchObject({ name: "AbortError" });
-  fetched.length = 0;
-  await createLibraryLoader()();
-  expect(fetched).toHaveLength(rows.length);
+  expect(fetchedBodies).toEqual([]);
 });
 
-test("a cancelled partial snapshot cannot prime the next refresh", async () => {
-  const loader = createLibraryLoader();
-  const controller = new AbortController();
-  let requests = 0;
-  globalThis.fetch = (async (url, init) => {
-    if (!String(url).endsWith("/body/get"))
-      return Response.json({ version: "1", articles: libraryRows(30) });
-    const { key } = JSON.parse(String(init?.body));
-    if (++requests === 9) controller.abort();
-    return Response.json({ key, markdown: key });
-  }) as typeof fetch;
-  await expect(loader(controller.signal)).rejects.toMatchObject({
-    name: "AbortError",
+test("loadArticleBody fetches a single article body on demand with sync headers", async () => {
+  const markdown = await loadArticleBody("body-1");
+  expect(markdown).toBe("Hello world");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.path).toBe("/api/v1/account/library/crdt/body/get");
+  expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ key: "body-1" });
+  expect(calls[0]!.init.headers).toMatchObject({
+    Authorization: "Bearer library-test-token",
+    "x-folinel-sync-version": "1",
   });
-  expect(requests).toBe(9);
-  await loader();
-  expect(requests).toBe(39);
+  expect(isContentAddressedBodyKey(digest(1))).toBe(true);
+  expect(isContentAddressedBodyKey(`p1:${"a".repeat(64)}`)).toBe(true);
+  expect(isContentAddressedBodyKey("mutable")).toBe(false);
 });
 
-test("a failed body is retried without replacing the previous snapshot", async () => {
-  const loader = createLibraryLoader();
-  snapshot = { version: "1", articles: libraryRows(1) };
-  body = { key: digest(0), markdown: "first" };
-  await loader();
-  snapshot = { version: "2", articles: libraryRows(2) };
-  await expect(loader()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
-  body = { key: digest(1), markdown: "second" };
-  expect((await loader()).articles.map((a) => a.markdown)).toEqual([
-    "first",
-    "second",
-  ]);
-  expect(calls.filter((c) => c.path.endsWith("/body/get"))).toHaveLength(3);
+test("resolveArticleBodyFetchPlan skips fetch for inline markdown or unauthenticated preview", () => {
+  expect(
+    resolveArticleBodyFetchPlan(
+      { markdown: "", content: { body_key: digest(1), result_json: "{}" } },
+      true,
+    ),
+  ).toEqual({
+    hasInlineMarkdown: false,
+    bodyKey: digest(1),
+    shouldFetch: true,
+    immutable: true,
+  });
+  expect(
+    resolveArticleBodyFetchPlan(
+      { markdown: "", content: { body_key: "mutable-key", result_json: "{}" } },
+      true,
+    ),
+  ).toEqual({
+    hasInlineMarkdown: false,
+    bodyKey: "mutable-key",
+    shouldFetch: true,
+    immutable: false,
+  });
+  expect(
+    resolveArticleBodyFetchPlan(
+      {
+        markdown: "# Preview body",
+        content: { body_key: "preview-body-1", result_json: "{}" },
+      },
+      false,
+    ),
+  ).toEqual({
+    hasInlineMarkdown: true,
+    bodyKey: "preview-body-1",
+    shouldFetch: false,
+    immutable: false,
+  });
+  expect(
+    resolveArticleBodyFetchPlan(
+      { markdown: "", content: { body_key: digest(2), result_json: "{}" } },
+      false,
+    ),
+  ).toEqual({
+    hasInlineMarkdown: false,
+    bodyKey: digest(2),
+    shouldFetch: false,
+    immutable: true,
+  });
 });
 
 test("page lifecycle saves request keepalive without changing the position payload", async () => {
@@ -224,7 +247,7 @@ test("page lifecycle saves request keepalive without changing the position paylo
   });
 });
 
-test("shares body requests only within one snapshot and preserves article order", async () => {
+test("loadLibrary preserves article order without fetching bodies", async () => {
   snapshot = {
     version: "1",
     articles: ["a", "b", "c"].map((id) => ({
@@ -233,24 +256,19 @@ test("shares body requests only within one snapshot and preserves article order"
       content: { ...raw.content, body_key: id === "b" ? "other" : "shared" },
     })),
   };
-  const keys: string[] = [];
-  globalThis.fetch = (async (path, init) => {
-    if (!String(path).endsWith("/body/get")) return Response.json(snapshot);
-    const { key } = JSON.parse(String(init?.body));
-    keys.push(key);
-    return Response.json({ key, markdown: `body of ${key}` });
-  }) as typeof fetch;
-  for (let i = 0; i < 2; i++) {
-    const { articles } = await loadLibrary();
-    expect(articles.map(({ entry, markdown }) => [entry.id, markdown])).toEqual(
-      [
-        ["a", "body of shared"],
-        ["b", "body of other"],
-        ["c", "body of shared"],
-      ],
-    );
-  }
-  expect(keys).toEqual(["shared", "other", "shared", "other"]);
+  const { articles } = await loadLibrary();
+  expect(
+    articles.map(({ entry: item, content, markdown }) => [
+      item.id,
+      content.body_key,
+      markdown,
+    ]),
+  ).toEqual([
+    ["a", "shared", ""],
+    ["b", "other", ""],
+    ["c", "shared", ""],
+  ]);
+  expect(calls.filter((c) => c.path.endsWith("/body/get"))).toHaveLength(0);
 });
 
 for (const invalid of [
@@ -311,7 +329,10 @@ for (const invalid of [
   });
 }
 
-test("body must match requested key and contain Markdown", async () => {
+test("loadArticleBody requires matching key and Markdown string", async () => {
+  await expect(loadArticleBody("")).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
   for (const invalid of [
     null,
     {},
@@ -319,37 +340,48 @@ test("body must match requested key and contain Markdown", async () => {
     { key: "body-1", markdown: 1 },
   ]) {
     body = invalid;
-    await expect(loadLibrary()).rejects.toMatchObject({
+    await expect(loadArticleBody("body-1")).rejects.toMatchObject({
       code: "INVALID_RESPONSE",
     });
   }
 });
 
-test("query cancellation reaches body fetch and stops loading", async () => {
+test("query cancellation and session changes reach loadArticleBody", async () => {
   const controller = new AbortController();
   let bodySignal: AbortSignal | null | undefined;
   globalThis.fetch = (async (
     input: string | URL | Request,
     init?: RequestInit,
   ) => {
-    if (!String(input).endsWith("/body/get")) return Response.json(snapshot);
+    expect(String(input)).toEndWith("/body/get");
     bodySignal = init?.signal;
     return new Promise<Response>((_, reject) => {
       bodySignal?.addEventListener("abort", () => reject(bodySignal?.reason), {
         once: true,
       });
-      controller.abort(new Error("cancelled library"));
+      controller.abort(new Error("cancelled body"));
     });
   }) as typeof fetch;
-  await expect(loadLibrary(controller.signal)).rejects.toThrow(
-    "cancelled library",
+  await expect(loadArticleBody("body-1", controller.signal)).rejects.toThrow(
+    "cancelled body",
   );
   expect(bodySignal?.aborted).toBe(true);
+
+  globalThis.fetch = (async () => {
+    setSessionToken("switched-session");
+    return Response.json({ key: "body-1", markdown: "stale" });
+  }) as typeof fetch;
+  await expect(loadArticleBody("body-1")).rejects.toMatchObject({
+    name: "AbortError",
+  });
 });
 
-test("no account means no snapshot or write request", async () => {
+test("no account means no snapshot, body, or write request", async () => {
   setSessionToken(null);
   await expect(loadLibrary()).rejects.toMatchObject({ status: 401 });
+  await expect(loadArticleBody("body-1")).rejects.toMatchObject({
+    status: 401,
+  });
   await expect(saveArticleNote(entry.id, "note")).rejects.toMatchObject({
     status: 401,
   });

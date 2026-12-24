@@ -152,7 +152,7 @@
     events.enqueue(new TextEncoder().encode("event: update\n\n".repeat(6)));
     await until(() => snapshots >= 2, "refresh");
     await wait(100);
-    assert(snapshots === 2 && bodies === 1, "batched refresh");
+    assert(snapshots === 2 && bodies === 0, "batched refresh");
     slowSnapshot = true;
     const notify = () =>
       events.enqueue(new TextEncoder().encode("event: update\n\n"));
@@ -163,7 +163,7 @@
     notify();
     await until(() => snapshots === 4, "follow-up refresh");
     await wait(120);
-    assert(snapshots === 4 && bodies === 1, "refresh during load");
+    assert(snapshots === 4 && bodies === 0, "refresh during load");
     if (innerWidth <= 1024) await click(".library-mobile-open");
     await click(".library-account-card");
     await click(".library-account-menu-item");
@@ -222,6 +222,7 @@
     const scroll = await find(".reader-scroll");
     await document.fonts.ready;
     await find(".reader-hl-underline");
+    assert(bodies === 1, "on-demand body fetch");
     assert(
       getComputedStyle($(".reader-markdown"))
         .getPropertyValue("--reader-size")
@@ -262,6 +263,7 @@
     failSnapshot = false;
     await click(".library-banner-notice button");
     await until(() => !$(".library-banner-notice"), "recovery");
+    assert(bodies === 1, "cached body survives refresh");
     assert(
       draft.isConnected && draft.value === "hello",
       "draft survives failed refresh",

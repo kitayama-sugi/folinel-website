@@ -13,12 +13,15 @@ export const Route = createFileRoute("/library")({
         : undefined,
   }),
   head: () => ({
-    meta: buildSocialMeta({
-      title: m.library_title(),
-      description: m.library_description(),
-      pathname: "/library",
-      noIndex: true,
-    }),
+    meta: [
+      { name: "referrer", content: "no-referrer" },
+      ...buildSocialMeta({
+        title: m.library_title(),
+        description: m.library_description(),
+        pathname: "/library",
+        noIndex: true,
+      }),
+    ],
   }),
   component: LibraryRoute,
 });

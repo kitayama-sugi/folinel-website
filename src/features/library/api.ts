@@ -163,55 +163,50 @@ function parseAnchors(value: unknown): Anchor[] {
   return anchors as Anchor[];
 }
 
-async function loadBody(key: string, signal?: AbortSignal): Promise<string> {
+export function isContentAddressedBodyKey(key: string): boolean {
+  return /^[sp]1:[0-9a-f]{64}$/.test(key);
+}
+
+export async function loadArticleBody(
+  key: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const revision = sessionRevision();
+  const checkActive = () => {
+    signal?.throwIfAborted();
+    if (revision !== sessionRevision())
+      throw new DOMException("Session changed", "AbortError");
+  };
+  checkActive();
+  if (typeof key !== "string" || !key) return invalidResponse();
   const body = await syncRequest<{ key: string; markdown: string }>(
     "/api/v1/account/library/crdt/body/get",
     { key },
     signal,
   );
+  checkActive();
   if (!body || body.key !== key || typeof body.markdown !== "string") {
     return invalidResponse();
   }
   return body.markdown;
 }
 
-// Keep only the previous successful snapshot's content-addressed bodies.
-// The loader belongs to a single mounted library, never to a global cache.
+// Bind snapshot fetches to a single mounted library session.
+// Article bodies are loaded on demand when a reader view opens.
 export function createLibraryLoader() {
   const revision = sessionRevision();
-  let previous = new Map<string, string>();
   return async (signal?: AbortSignal) => {
     if (revision !== sessionRevision())
       throw new DOMException("Session changed", "AbortError");
-    const snapshot = await fetchLibrary(previous, signal);
+    const snapshot = await loadLibrary(signal);
     signal?.throwIfAborted();
     if (revision !== sessionRevision())
       throw new DOMException("Session changed", "AbortError");
-    const next = new Map<string, string>();
-    let remaining = 16 * 1024 * 1024; // UTF-16 code units, at most ~32 MiB of text.
-    for (const { content, markdown } of snapshot.articles) {
-      const key = content.body_key;
-      if (next.size >= 2000) break;
-      if (
-        next.has(key) ||
-        markdown.length > remaining ||
-        !/^[sp]1:[0-9a-f]{64}$/.test(key)
-      )
-        continue;
-      remaining -= markdown.length;
-      next.set(key, markdown);
-    }
-    previous = next;
     return snapshot;
   };
 }
 
-export function loadLibrary(signal?: AbortSignal): Promise<LibrarySnapshot> {
-  return fetchLibrary(new Map(), signal);
-}
-
-async function fetchLibrary(
-  previous: ReadonlyMap<string, string>,
+export async function loadLibrary(
   signal?: AbortSignal,
 ): Promise<LibrarySnapshot> {
   const revision = sessionRevision();
@@ -327,31 +322,6 @@ async function fetchLibrary(
       metadata,
     };
   });
-  const bodies = new Map<string, string>();
-  const keys = new Set(articles.map((article) => article.content.body_key));
-  const queue = keys.values();
-  const controller = new AbortController();
-  const requestSignal = signal
-    ? AbortSignal.any([signal, controller.signal])
-    : controller.signal;
-  async function worker() {
-    for (const key of queue) {
-      checkActive();
-      requestSignal.throwIfAborted();
-      const markdown =
-        previous.get(key) ?? (await loadBody(key, requestSignal));
-      bodies.set(key, markdown);
-    }
-  }
-  try {
-    await Promise.all(Array.from({ length: Math.min(8, keys.size) }, worker));
-  } catch (error) {
-    controller.abort();
-    throw error;
-  }
-  checkActive();
-  for (const article of articles)
-    article.markdown = bodies.get(article.content.body_key)!;
   return {
     version: source.version,
     articles,

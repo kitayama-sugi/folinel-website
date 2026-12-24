@@ -20,6 +20,10 @@ import {
   collectReaderLightboxItems,
   findLightboxItemIndex,
 } from "../src/features/library/reader/ReaderImageLightbox";
+import {
+  pickDirectVideoOpenUrl,
+  resolveDirectVideoOpenUrl,
+} from "../src/features/library/reader/ReaderVideo";
 describe("reader media protocol index", () => {
   it("normalizes safe media URLs and rejects unsafe schemes or credentials", () => {
     expect(
@@ -455,5 +459,95 @@ describe("reader lightbox item collection", () => {
     expect(
       findLightboxItemIndex(items, "https://cdn.example.com/missing.jpg"),
     ).toBe(-1);
+  });
+
+  it("resolves direct video links for opening in a new tab and skips HLS, split-audio, data, and expired sources", () => {
+    expect(resolveDirectVideoOpenUrl("https://cdn.example.com/clip.mp4")).toBe(
+      "https://cdn.example.com/clip.mp4",
+    );
+    expect(resolveDirectVideoOpenUrl("http://cdn.example.com/clip.mp4")).toBe(
+      "http://cdn.example.com/clip.mp4",
+    );
+    expect(
+      resolveDirectVideoOpenUrl("data:video/mp4;base64,AAAA"),
+    ).toBeUndefined();
+    expect(resolveDirectVideoOpenUrl("javascript:alert(1)")).toBeUndefined();
+
+    const now = Date.UTC(2026, 3, 18, 12, 0, 0);
+    const index = createReaderMediaIndex(
+      {
+        media: [
+          {
+            kind: "video",
+            variants: [
+              {
+                url: "https://cdn.example.com/expired.mp4",
+                mimeType: "video/mp4",
+                hasVideo: true,
+                hasAudio: true,
+                expiresAt: now - 1_000,
+              },
+              {
+                url: "https://cdn.example.com/dash-video.mp4",
+                mimeType: "video/mp4",
+                hasVideo: true,
+                hasAudio: false,
+                audioGroupId: "g1",
+              },
+              {
+                url: "https://cdn.example.com/playable.mp4",
+                mimeType: "video/mp4",
+                hasVideo: true,
+                hasAudio: true,
+              },
+              {
+                url: "https://cdn.example.com/stream.m3u8",
+                protocol: "hls",
+                mimeType: "application/vnd.apple.mpegurl",
+                hasVideo: true,
+                hasAudio: true,
+              },
+            ],
+          },
+          {
+            kind: "audio",
+            variants: [
+              {
+                url: "https://cdn.example.com/dash-audio.m4a",
+                mimeType: "audio/mp4",
+                hasVideo: false,
+                hasAudio: true,
+                audioGroupId: "g1",
+              },
+            ],
+          },
+        ],
+      },
+      "https://example.com/post/1",
+    );
+
+    const sources = index.resolveVideoSources(index.resources[0]!, now);
+    const hlsSource = sources.find((source) =>
+      source.url.endsWith("/stream.m3u8"),
+    );
+    expect(hlsSource).toBeDefined();
+    expect(pickDirectVideoOpenUrl(sources, hlsSource)).toBe(
+      "https://cdn.example.com/playable.mp4",
+    );
+    expect(pickDirectVideoOpenUrl(hlsSource ? [hlsSource] : [])).toBeUndefined();
+  });
+
+  it("configures no-referrer on /library while keeping a default referrer policy in root", async () => {
+    const rootDir = new URL("../", import.meta.url);
+    const libraryRoute = await Bun.file(
+      new URL("src/routes/library.tsx", rootDir),
+    ).text();
+    const rootRoute = await Bun.file(
+      new URL("src/routes/__root.tsx", rootDir),
+    ).text();
+    expect(libraryRoute).toContain('name: "referrer"');
+    expect(libraryRoute).toContain('content: "no-referrer"');
+    expect(rootRoute).toContain('name: "referrer"');
+    expect(rootRoute).toContain('content: "strict-origin-when-cross-origin"');
   });
 });

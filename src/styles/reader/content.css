@@ -216,3 +216,38 @@
   padding: 0;
   background: transparent;
 }
+
+.reader-body-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 34px;
+}
+.reader-body-skeleton-gap {
+  height: 10px;
+}
+.reader-body-error {
+  margin-top: 34px;
+  padding: 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.reader-body-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.reader-body-error-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}

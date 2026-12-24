@@ -7,6 +7,7 @@ export function useReadingProgress({
   entryId,
   savedProgress,
   blocks,
+  ready = true,
   scrollRef,
   markdownRef,
   mounted,
@@ -15,6 +16,7 @@ export function useReadingProgress({
   entryId: string;
   savedProgress: number | undefined;
   blocks: readonly { html: string }[];
+  ready?: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   markdownRef: RefObject<HTMLDivElement | null>;
   mounted: RefObject<boolean>;
@@ -31,7 +33,7 @@ export function useReadingProgress({
   // Layout cleanup runs while block geometry is still available on navigation.
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
-    if (!scroll) return;
+    if (!scroll || !ready) return;
     if (!restored.current) {
       const saved = initialProgress.current ?? 0;
       if (saved > 0)
@@ -123,7 +125,7 @@ export function useReadingProgress({
       document.removeEventListener("visibilitychange", onVisibility);
       flush();
     };
-  }, [entryId, blocks, scrollRef, markdownRef, mounted, setWriteError]);
+  }, [entryId, blocks, ready, scrollRef, markdownRef, mounted, setWriteError]);
 
   return {
     scrollProgress,

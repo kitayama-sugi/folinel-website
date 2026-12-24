@@ -38,6 +38,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             description: m.site_description_default(),
             pathname: leafPathname,
           }),
+          { name: "referrer", content: "strict-origin-when-cross-origin" },
           { name: "theme-color", content: LIGHT_THEME_COLOR },
         ],
         links: [
