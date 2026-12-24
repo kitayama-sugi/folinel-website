@@ -8,10 +8,14 @@ import {
   type LibraryViewMode,
 } from "../model";
 import {
+  DEFAULT_CARD_DISPLAY,
+  readStoredCardDisplay,
   readStoredSort,
   readStoredViewMode,
+  writeStoredCardDisplay,
   writeStoredSort,
   writeStoredViewMode,
+  type LibraryCardDisplay,
 } from "../preferences";
 import * as m from "../../../paraglide/messages.js";
 
@@ -23,12 +27,15 @@ export function useLibraryFilters(
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<LibrarySort>("newest");
   const [viewMode, setViewMode] = useState<LibraryViewMode>("grid");
+  const [cardDisplay, setCardDisplay] =
+    useState<LibraryCardDisplay>(DEFAULT_CARD_DISPLAY);
   const [folder, setFolder] = useState<string>();
   const [tag, setTag] = useState<string>();
 
   useEffect(() => {
     setViewMode(readStoredViewMode());
     setSort(readStoredSort());
+    setCardDisplay(readStoredCardDisplay());
   }, []);
 
   const updateViewMode = useCallback((next: LibraryViewMode) => {
@@ -41,6 +48,14 @@ export function useLibraryFilters(
     writeStoredSort(next);
   }, []);
 
+  const updateCardDisplay = useCallback(
+    (patch: Partial<LibraryCardDisplay>) => {
+      setCardDisplay((current) =>
+        writeStoredCardDisplay({ ...current, ...patch }),
+      );
+    },
+    [],
+  );
   const index = useMemo(() => buildLibraryIndex(snapshot), [snapshot]);
 
   const activeFolder = folder ? index.folderById.get(folder) : undefined;
@@ -135,6 +150,8 @@ export function useLibraryFilters(
       updateSort,
       viewMode,
       updateViewMode,
+      cardDisplay,
+      updateCardDisplay,
       activeFolder,
       activeTag,
       clearAllFilters,

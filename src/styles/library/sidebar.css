@@ -58,9 +58,13 @@
 }
 
 .library-nav {
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 14px 10px 18px;
   display: flex;
   flex-direction: column;
@@ -70,10 +74,10 @@
 }
 
 .library-nav-group {
+  flex: 0 0 auto;
   display: grid;
   gap: 2px;
 }
-
 .library-section-heading {
   padding: 0 10px 6px;
   color: var(--muted);
@@ -91,6 +95,7 @@
 }
 
 .library-sidebar-section {
+  flex: 0 0 auto;
   display: grid;
   gap: 6px;
 }

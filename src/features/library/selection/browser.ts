@@ -21,7 +21,7 @@ export function isInteractiveSelectionIgnore(
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      "[data-reader-selection-ui], [data-reader-popover-root], button, input, textarea, select",
+      "[data-reader-selection-ui], [data-reader-popover-root], [data-reader-media], button, input, textarea, select, video, audio, iframe, img",
     ),
   );
 }

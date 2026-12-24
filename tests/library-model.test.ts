@@ -14,8 +14,16 @@ import {
   estimateReadingMinutes,
   estimateWordCount,
   filterArticles,
+  isAvatarOrIconUrl,
+  resolveArticleSite,
+  resolveCardMedia,
+  resolveCardPreview,
   sanitizeColor,
 } from "../src/features/library/model";
+import {
+  applyLocalPreviewFlag,
+  createLocalPreviewSnapshot,
+} from "../src/features/library/localPreview";
 
 function makeArticle(
   id: string,
@@ -391,5 +399,253 @@ describe("word count & masonry distribution", () => {
     expect(computeMasonryColumnCount(1280)).toBe(4);
     expect(computeMasonryColumnCount(1600)).toBe(5);
     expect(computeMasonryColumnCount(3000)).toBe(6);
+  });
+});
+
+describe("card media, site resolution, and excerpt helpers", () => {
+  it("identifies avatar and site icon URLs while allowing genuine media images", () => {
+    expect(
+      isAvatarOrIconUrl("https://avatars.githubusercontent.com/u/9919?v=4"),
+    ).toBe(true);
+    expect(
+      isAvatarOrIconUrl(
+        "https://pbs.twimg.com/profile_images/182001/author_400x400.jpg",
+      ),
+    ).toBe(true);
+    expect(isAvatarOrIconUrl("https://example.com/favicon.ico")).toBe(true);
+    expect(
+      isAvatarOrIconUrl("https://example.com/apple-touch-icon-180x180.png"),
+    ).toBe(true);
+    expect(isAvatarOrIconUrl("https://cdn.example.com/assets/logo.png")).toBe(
+      true,
+    );
+    expect(
+      isAvatarOrIconUrl("https://picx.zhimg.com/v2-abc123_l.jpg"),
+    ).toBe(true);
+    expect(
+      isAvatarOrIconUrl("https://cdn.example.com/custom-pic.jpg", {
+        authorAvatar: "https://cdn.example.com/custom-pic.jpg",
+      }),
+    ).toBe(true);
+
+    expect(
+      isAvatarOrIconUrl("https://cdn.example.com/photos/cover-2026.jpg"),
+    ).toBe(false);
+    expect(
+      isAvatarOrIconUrl("https://i.ytimg.com/vi/abc123/maxresdefault.jpg"),
+    ).toBe(false);
+  });
+
+  it("resolves video covers and media images while excluding avatars", () => {
+    const videoPost = makeArticle(
+      "v1",
+      { kind: "video", cover_url: null },
+      {
+        metadata: {
+          videoPoster: "https://cdn.example.com/video/poster.jpg",
+        },
+      },
+    );
+    expect(resolveCardMedia(videoPost)).toEqual({
+      url: "https://cdn.example.com/video/poster.jpg",
+      kind: "video",
+    });
+
+    const avatarOnly = makeArticle(
+      "a-avatar",
+      {
+        cover_url: "https://pbs.twimg.com/profile_images/12345/pic.jpg",
+      },
+      {
+        markdown: "Plain post text without media.",
+      },
+    );
+    expect(resolveCardMedia(avatarOnly)).toBeNull();
+
+    const avatarCoverWithBodyPhoto = makeArticle(
+      "a-body-img",
+      {
+        cover_url: "https://avatars.githubusercontent.com/u/1?v=4",
+      },
+      {
+        markdown:
+          "![avatar](https://example.com/user-avatar.png)\n\n![chart](https://cdn.example.com/media/architecture.png)",
+      },
+    );
+    expect(resolveCardMedia(avatarCoverWithBodyPhoto)).toEqual({
+      url: "https://cdn.example.com/media/architecture.png",
+      kind: "image",
+    });
+  });
+
+  it("resolves article site name, logo URL, and monogram", () => {
+    const known = makeArticle("s1", {
+      canonical_url: "https://mp.weixin.qq.com/s/test",
+    });
+    const knownSite = resolveArticleSite(known);
+    expect(knownSite.name).toBe("微信公众号");
+    expect(knownSite.iconUrl).toBe("https://mp.weixin.qq.com/favicon.ico");
+    expect(knownSite.monogram).toBe("微");
+
+    const explicit = makeArticle(
+      "s2",
+      { canonical_url: "https://blog.custom.dev/post" },
+      {
+        metadata: {
+          siteName: "Custom Journal",
+          siteIcon: "https://blog.custom.dev/icon.png",
+        },
+      },
+    );
+    const explicitSite = resolveArticleSite(explicit);
+    expect(explicitSite.name).toBe("Custom Journal");
+    expect(explicitSite.iconUrl).toBe("https://blog.custom.dev/icon.png");
+    expect(explicitSite.monogram).toBe("C");
+  });
+
+  it("provides local preview data covering media, video covers, and avatar-filtered text cards", () => {
+    const snapshot = createLocalPreviewSnapshot();
+    expect(snapshot.articles.length).toBeGreaterThanOrEqual(6);
+
+    const kinds = snapshot.articles.map((article) => resolveCardMedia(article)?.kind ?? "none");
+    expect(kinds).toContain("image");
+    expect(kinds).toContain("video");
+    expect(kinds).toContain("none");
+
+    // Preview cards with X and GitHub avatar URLs must resolve to no-image layout
+    const xCard = snapshot.articles.find((a) => a.entry.id === "preview-4");
+    const ghCard = snapshot.articles.find((a) => a.entry.id === "preview-7");
+    expect(xCard && resolveCardMedia(xCard)).toBeNull();
+    expect(ghCard && resolveCardMedia(ghCard)).toBeNull();
+
+    const toggled = applyLocalPreviewFlag(snapshot, "preview-1", "is_read", true);
+    expect(
+      toggled.articles.find((a) => a.entry.id === "preview-1")?.entry.is_read,
+    ).toBe(true);
+    expect(
+      snapshot.articles.find((a) => a.entry.id === "preview-1")?.entry.is_read,
+    ).toBe(false);
+  });
+  it("resolves featured highlight preferring the latest noted mark with sentence window and styles", () => {
+    const paragraph =
+      "在持续多年的信息输入里，单靠收藏很快就会变成数字仓库。真正让知识留存下来的，是每一次划线都是在给未来的自己留下一盏路标，而批注则记录了当时为什么被打动。";
+    const quote = "每一次划线都是在给未来的自己留下一盏路标";
+    const start = paragraph.indexOf(quote);
+    const end = start + quote.length;
+
+    const article = makeArticle(
+      "hl-priority",
+      { title: "知识沉淀" },
+      {
+        marks: [
+          {
+            id: "old-noted",
+            quote: "较早的带笔记划线",
+            color: "yellow",
+            style: "background",
+            has_highlight: true,
+            note: "较早的想法",
+            anchors: [{ block: 0, text: "较早的带笔记划线", start: 0, end: 8 }],
+            created_at: 100,
+          },
+          {
+            id: "latest-noted",
+            quote,
+            color: "purple",
+            style: "wavy",
+            has_highlight: true,
+            note: "这是最新的一条带批注划线",
+            anchors: [{ block: 1, text: paragraph, start, end }],
+            created_at: 200,
+          },
+          {
+            id: "newer-unnoted",
+            quote: "更新但没有批注的划线",
+            color: "green",
+            style: "underline",
+            has_highlight: true,
+            anchors: [{ block: 2, text: "更新但没有批注的划线", start: 0, end: 10 }],
+            created_at: 300,
+          },
+        ],
+      },
+    );
+
+    const preview = resolveCardPreview(article);
+    expect(preview).toEqual({
+      kind: "highlight",
+      before: "真正让知识留存下来的，是",
+      highlight: quote,
+      after: "，而批注则记录了当时为什么被打动。",
+      color: "purple",
+      style: "wavy",
+      hasHighlight: true,
+      note: "这是最新的一条带批注划线",
+    });
+  });
+
+  it("falls back to latest unnoted mark, then article note, then deduplicated first paragraph", () => {
+    const unnotedOnly = makeArticle(
+      "hl-unnoted",
+      { title: "Unnoted" },
+      {
+        marks: [
+          {
+            id: "m1",
+            quote: "Older mark",
+            color: "yellow",
+            style: "background",
+            has_highlight: true,
+            anchors: [{ block: 0, text: "Older mark", start: 0, end: 10 }],
+            created_at: 10,
+          },
+          {
+            id: "m2",
+            quote: "thought only phrase",
+            color: "blue",
+            style: "underline",
+            has_highlight: false,
+            anchors: [],
+            created_at: 20,
+          },
+        ],
+      },
+    );
+    expect(resolveCardPreview(unnotedOnly)).toEqual({
+      kind: "highlight",
+      before: "",
+      highlight: "thought only phrase",
+      after: "",
+      color: "blue",
+      style: "underline",
+      hasHighlight: false,
+      note: undefined,
+    });
+
+    const withArticleNote = makeArticle(
+      "note-only",
+      { title: "Article Note", summary: "Original summary" },
+      {
+        note: { body: "  整篇读完后的**核心总结**，留待复盘。  ", edited_micros: 1 },
+        markdown: "# Article Note\n\nFirst body paragraph.",
+      },
+    );
+    expect(resolveCardPreview(withArticleNote)).toEqual({
+      kind: "note",
+      text: "整篇读完后的核心总结，留待复盘。",
+    });
+
+    const dedupParagraph = makeArticle(
+      "first-para",
+      { title: "设计系统里的克制原则", summary: "Fallback summary" },
+      {
+        markdown:
+          "# 设计系统里的克制原则\n\n![cover](https://example.com/a.jpg)\n\n设计系统里的克制原则：好的界面不是把信息塞满，而是让每一处留白都有意义。\n\n第二段正文。",
+      },
+    );
+    expect(resolveCardPreview(dedupParagraph)).toEqual({
+      kind: "excerpt",
+      text: "好的界面不是把信息塞满，而是让每一处留白都有意义。",
+    });
   });
 });

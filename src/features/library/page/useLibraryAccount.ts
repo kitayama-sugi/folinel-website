@@ -11,23 +11,27 @@ import { ApiError } from "../../../lib/api";
 import * as m from "../../../paraglide/messages.js";
 
 export function useLibraryAccount(token: string | null) {
+  const localPreview = Boolean(import.meta.env.DEV && !token);
   const queryClient = useQueryClient();
-  const { email } = useNavAccount();
+  const { email: navEmail } = useNavAccount();
 
   const memberships = useQuery({
     queryKey: ["account", "memberships", sessionRevision()],
     queryFn: ({ signal }) => getMemberships(signal),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !localPreview,
     retry: false,
     staleTime: 30_000,
   });
   const membership = currentMembership(memberships.data);
-  const planIsPaid = membership.label !== "Free";
-  const planLabel = memberships.data
-    ? planIsPaid
-      ? membership.label
-      : m.library_plan_free()
-    : "—";
+  const planIsPaid = localPreview || membership.label !== "Free";
+  const planLabel = localPreview
+    ? "Local"
+    : memberships.data
+      ? planIsPaid
+        ? membership.label
+        : m.library_plan_free()
+      : "—";
+  const email = localPreview ? "local@lateron.dev" : navEmail;
 
   const logout = useMutation({
     mutationFn: async () => {

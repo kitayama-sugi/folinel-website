@@ -10,6 +10,7 @@
 
 @import "./styles/reader/toolbar.css";
 @import "./styles/reader/content.css";
+@import "./styles/reader/media.css";
 @import "./styles/reader/panel.css";
 @import "./styles/reader/selection.css";
 

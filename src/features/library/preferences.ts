@@ -16,6 +16,23 @@ export interface ReaderAppearance {
 export const APPEARANCE_STORAGE_KEY = "lateron.reader.appearance.v1";
 export const VIEW_MODE_STORAGE_KEY = "lateron.library.view-mode.v1";
 export const SORT_MODE_STORAGE_KEY = "lateron.library.sort.v1";
+export const CARD_DISPLAY_STORAGE_KEY = "lateron.library.card-display.v1";
+
+export interface LibraryCardDisplay {
+  showTags: boolean;
+  showFolder: boolean;
+  showProgress: boolean;
+  showHighlights: boolean;
+  showFloatingActions: boolean;
+}
+
+export const DEFAULT_CARD_DISPLAY: LibraryCardDisplay = {
+  showTags: true,
+  showFolder: true,
+  showProgress: true,
+  showHighlights: true,
+  showFloatingActions: true,
+};
 
 export const DEFAULT_APPEARANCE: ReaderAppearance = {
   font: "sans",
@@ -118,6 +135,51 @@ export function readStoredSort(): LibrarySort {
 
 export function writeStoredSort(next: LibrarySort): void {
   writeLocalValue(SORT_MODE_STORAGE_KEY, next);
+}
+
+export function normalizeCardDisplay(raw: unknown): LibraryCardDisplay {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_CARD_DISPLAY };
+  const record = raw as Partial<Record<keyof LibraryCardDisplay, unknown>>;
+  return {
+    showTags:
+      typeof record.showTags === "boolean"
+        ? record.showTags
+        : DEFAULT_CARD_DISPLAY.showTags,
+    showFolder:
+      typeof record.showFolder === "boolean"
+        ? record.showFolder
+        : DEFAULT_CARD_DISPLAY.showFolder,
+    showProgress:
+      typeof record.showProgress === "boolean"
+        ? record.showProgress
+        : DEFAULT_CARD_DISPLAY.showProgress,
+    showHighlights:
+      typeof record.showHighlights === "boolean"
+        ? record.showHighlights
+        : DEFAULT_CARD_DISPLAY.showHighlights,
+    showFloatingActions:
+      typeof record.showFloatingActions === "boolean"
+        ? record.showFloatingActions
+        : DEFAULT_CARD_DISPLAY.showFloatingActions,
+  };
+}
+
+export function readStoredCardDisplay(): LibraryCardDisplay {
+  const raw = readLocalValue(CARD_DISPLAY_STORAGE_KEY).value;
+  if (!raw) return { ...DEFAULT_CARD_DISPLAY };
+  try {
+    return normalizeCardDisplay(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_CARD_DISPLAY };
+  }
+}
+
+export function writeStoredCardDisplay(
+  next: LibraryCardDisplay,
+): LibraryCardDisplay {
+  const normalized = normalizeCardDisplay(next);
+  writeLocalValue(CARD_DISPLAY_STORAGE_KEY, JSON.stringify(normalized));
+  return normalized;
 }
 
 export type TranslationTargetLanguage =

@@ -39,8 +39,10 @@ export function LibraryPreferencesModal({
   planExpiresAt,
   viewMode,
   sort,
+  cardDisplay,
   onChangeViewMode,
   onChangeSort,
+  onChangeCardDisplay,
   onClose,
 }: LibraryPreferencesModalProps) {
   const [tab, setTab] = useState<PreferencesTab>(initialTab);
@@ -186,8 +188,10 @@ export function LibraryPreferencesModal({
               <LibraryPreferences
                 viewMode={viewMode}
                 sort={sort}
+                cardDisplay={cardDisplay}
                 onChangeViewMode={onChangeViewMode}
                 onChangeSort={onChangeSort}
+                onChangeCardDisplay={onChangeCardDisplay}
               />
             )}
             {tab === "reading" && <ReadingPreferences {...reading} />}

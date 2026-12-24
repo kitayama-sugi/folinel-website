@@ -36,6 +36,21 @@ export function useLibrarySidebar() {
       }
     };
   }, []);
+  useEffect(() => {
+    if (!mobileDrawerOpen || typeof window === "undefined") return;
+    if (typeof window.matchMedia !== "function") return;
+    const mediaQuery = window.matchMedia("(min-width: 1025px)");
+    const handleChange = () => {
+      if (mediaQuery.matches) setMobileDrawerOpen(false);
+    };
+    handleChange();
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleChange);
+      return () => mediaQuery.removeEventListener("change", handleChange);
+    }
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
+  }, [mobileDrawerOpen]);
 
   const openItemMenu = useCallback(
     (element: HTMLElement, kind: "folder" | "tag", id: string) => {

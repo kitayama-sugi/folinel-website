@@ -39,6 +39,16 @@ export function NavAuthActions({ className, onNavigate }: NavAuthActionsProps) {
 
   return (
     <div className={className}>
+      {import.meta.env.DEV && (
+        <Link
+          to="/library"
+          search={{ read: undefined }}
+          className="nav-login-btn"
+          onClick={onNavigate}
+        >
+          {m.library_open()}
+        </Link>
+      )}
       <Link to="/login" className="nav-login-btn" onClick={onNavigate}>
         {m.nav_login()}
       </Link>

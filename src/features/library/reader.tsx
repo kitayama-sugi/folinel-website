@@ -48,13 +48,21 @@ import {
 } from "./useReaderSelection";
 import { ReaderPanel } from "./reader/ReaderPanel";
 import { Composer } from "./reader/Composer";
-import { tokenBlocks } from "./reader/markdown";
+import { collectInlineMediaUrls, tokenBlocks } from "./reader/markdown";
 import {
   rangeForAnchor,
   selectedAnchors,
   selectionAnchorKey,
 } from "./reader/domAnchors";
+import { createReaderMediaIndex } from "./reader/media";
+import {
+  collectReaderLightboxItems,
+  findLightboxItemIndex,
+  ReaderImageLightbox,
+  type ReaderLightboxItem,
+} from "./reader/ReaderImageLightbox";
 import { ReaderMarkdown } from "./reader/ReaderMarkdown";
+import { ReaderMediaSection } from "./reader/ReaderMediaSection";
 import { SelectionActions } from "./reader/SelectionActions";
 import { useSelectionTranslation } from "./reader/useSelectionTranslation";
 import { useReaderHighlights } from "./reader/useReaderHighlights";
@@ -165,6 +173,10 @@ export function LibraryReader({
   const [aiOpen, setAiOpen] = useState(false);
   const [aiInitialQuote, setAiInitialQuote] = useState("");
   const [draft, setDraft] = useState("");
+  const [lightbox, setLightbox] = useState<{
+    items: readonly ReaderLightboxItem[];
+    index: number;
+  } | null>(null);
   const markedRead = useRef(false);
   const mounted = useRef(true);
   const writing = useRef(false);
@@ -216,10 +228,51 @@ export function LibraryReader({
     [onChanged],
   );
 
-  const blocks = useMemo(
-    () => tokenBlocks(article.markdown),
-    [article.markdown],
+  const mediaIndex = useMemo(
+    () =>
+      createReaderMediaIndex(
+        article.metadata,
+        article.entry.canonical_url,
+        article.entry.cover_url,
+      ),
+    [article.entry.canonical_url, article.entry.cover_url, article.metadata],
   );
+  const blocks = useMemo(
+    () => tokenBlocks(article.markdown, mediaIndex.canonicalUrl),
+    [article.markdown, mediaIndex.canonicalUrl],
+  );
+  const inlineMediaUrls = useMemo(
+    () => collectInlineMediaUrls(blocks),
+    [blocks],
+  );
+  const lightboxItems = useMemo(
+    () => collectReaderLightboxItems(blocks, mediaIndex, inlineMediaUrls),
+    [blocks, inlineMediaUrls, mediaIndex],
+  );
+
+  useEffect(() => {
+    setLightbox(null);
+  }, [article.entry.id]);
+
+  const openLightbox = useCallback(
+    (url: string, meta?: { alt?: string }) => {
+      const index = findLightboxItemIndex(
+        lightboxItems,
+        url,
+        mediaIndex.canonicalUrl,
+      );
+      if (index >= 0) {
+        setLightbox({ items: lightboxItems, index });
+        return;
+      }
+      setLightbox({
+        items: [{ id: `ad-hoc-${url}`, src: url, alt: meta?.alt }],
+        index: 0,
+      });
+    },
+    [lightboxItems, mediaIndex.canonicalUrl],
+  );
+
   const headings = useMemo(
     () =>
       blocks.flatMap((block, index) =>
@@ -293,7 +346,8 @@ export function LibraryReader({
   const handleContentTap = useCallback(
     (clientX: number, clientY: number) => {
       const root = contentRef.current;
-      if (!root || composer !== null || aiOpen || preferencesOpen) return false;
+      if (!root || composer !== null || aiOpen || preferencesOpen || lightbox !== null)
+        return false;
       const interactiveMarks = effectiveMarks.filter(
         (mark) => mark.has_highlight || Boolean(mark.note?.trim()),
       );
@@ -317,6 +371,7 @@ export function LibraryReader({
       aiOpen,
       composer,
       effectiveMarks,
+      lightbox,
       preferencesOpen,
       selectHighlightStyle,
       selection,
@@ -341,7 +396,7 @@ export function LibraryReader({
     menuRef: selectionMenuRef,
     articleId: article.entry.id,
     layoutKey: appearanceLayoutKey,
-    disabled: composer !== null || aiOpen || preferencesOpen,
+    disabled: composer !== null || aiOpen || preferencesOpen || lightbox !== null,
     suppressSelectionPaint: isSelectionHighlighted,
     computeAnchors: selectedAnchors,
     onSelectionChange: (next) => {
@@ -600,7 +655,7 @@ export function LibraryReader({
             const target = event.target as HTMLElement | null;
             if (
               target?.closest(
-                "a, button, input, textarea, select, label, [data-reader-selection-ui]",
+                "a, button, input, textarea, select, label, [data-reader-selection-ui], [data-reader-media], video, audio, iframe, img",
               )
             ) {
               return;
@@ -678,6 +733,14 @@ export function LibraryReader({
               marks={effectiveMarks}
               markdown={article.markdown}
               layoutKey={highlightLayoutKey}
+              mediaIndex={mediaIndex}
+              onOpenLightbox={openLightbox}
+            />
+            <ReaderMediaSection
+              mediaIndex={mediaIndex}
+              inlineUrls={inlineMediaUrls}
+              entryKind={article.entry.kind}
+              onOpenLightbox={openLightbox}
             />
           </article>
           {selectionVisuals &&
@@ -960,6 +1023,16 @@ export function LibraryReader({
           </Suspense>
         </AiAccount>
       )}
+      <ReaderImageLightbox
+        items={lightbox?.items ?? []}
+        activeIndex={lightbox ? lightbox.index : null}
+        onChangeIndex={(nextIndex) =>
+          setLightbox((current) =>
+            current ? { ...current, index: nextIndex } : null,
+          )
+        }
+        onClose={() => setLightbox(null)}
+      />
     </div>
   );
 }

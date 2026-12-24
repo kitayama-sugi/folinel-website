@@ -3,28 +3,31 @@ import {
   ArchiveRestore,
   CheckCircle2,
   Circle,
-  Clock,
-  FileText,
   Folder,
   Hash,
   Highlighter,
+  MessageSquareText,
+  NotebookPen,
+  Play,
   Star,
 } from "lucide-react";
-import { useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent, type SyntheticEvent } from "react";
 import type { LibraryArticle } from "./api";
 import {
-  articleHostname,
-  domainToneIndex,
-  estimateReadingMinutes,
+  resolveArticleSite,
+  resolveCardMedia,
+  resolveCardPreview,
   type LibraryViewMode,
   type NormalizedFolder,
   type NormalizedTag,
 } from "./model";
+import { DEFAULT_CARD_DISPLAY, type LibraryCardDisplay } from "./preferences";
 import * as m from "../../paraglide/messages.js";
 
 export interface LibraryItemCardProps {
   article: LibraryArticle;
   viewMode: LibraryViewMode;
+  cardDisplay?: LibraryCardDisplay;
   folders: NormalizedFolder[];
   tags: NormalizedTag[];
   busy: boolean;
@@ -53,14 +56,31 @@ function formatSavedDate(timestampSeconds: number): string {
   }
 }
 
+function toIsoDate(timestampSeconds: number): string | undefined {
+  const date = new Date(timestampSeconds * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 function clampProgress(raw?: number): number {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return 0;
   return Math.max(0, Math.min(1, raw));
 }
 
+function extractVideoDuration(
+  metadata?: Record<string, unknown>,
+): string | undefined {
+  if (!metadata) return undefined;
+  for (const key of ["videoDuration", "video_duration", "duration"]) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
 export function LibraryItemCard({
   article,
   viewMode,
+  cardDisplay = DEFAULT_CARD_DISPLAY,
   folders,
   tags,
   busy,
@@ -69,31 +89,54 @@ export function LibraryItemCard({
   onSelectFolder,
   onSelectTag,
 }: LibraryItemCardProps) {
-  const [coverFailed, setCoverFailed] = useState(false);
   const entry = article.entry;
-  const source = articleHostname(entry.canonical_url);
-  const readingMinutes = useMemo(
-    () => estimateReadingMinutes(article.markdown),
-    [article.markdown],
+  const media = useMemo(() => resolveCardMedia(article), [article]);
+  const site = useMemo(() => resolveArticleSite(article), [article]);
+  const preview = useMemo(() => resolveCardPreview(article, 150), [article]);
+
+  const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null);
+  const [failedSiteIconUrl, setFailedSiteIconUrl] = useState<string | null>(
+    null,
+  );
+
+  const hasMedia = Boolean(media && failedMediaUrl !== media.url);
+  const showSiteIcon = Boolean(
+    site.iconUrl && failedSiteIconUrl !== site.iconUrl,
   );
   const progress = clampProgress(article.position?.progress);
   const progressPercent = Math.round(progress * 100);
-  const isUnread = !entry.is_read && !entry.is_archived;
-  const hasCover = Boolean(entry.cover_url && !coverFailed);
-  const tone = domainToneIndex(source || entry.title);
+  const isRead = Boolean(entry.is_read);
+  const readStatusLabel = isRead
+    ? m.reader_status_read()
+    : m.reader_status_unread();
   const titleText = entry.title || m.library_untitled();
-  const summaryText = entry.summary.trim();
-  const excerpt = summaryText || (viewMode === "list" ? entry.author || source : "");
-  const hasNote = Boolean(article.note?.body?.trim());
-  const visibleFolders = folders.slice(0, 1);
-  const visibleTags = tags.slice(0, 2);
-  const overflowCount =
-    Math.max(0, folders.length - visibleFolders.length) +
-    Math.max(0, tags.length - visibleTags.length);
+  const savedDateLabel = formatSavedDate(entry.saved_at);
+  const savedIso = toIsoDate(entry.saved_at);
+  const videoDuration =
+    media?.kind === "video" ? extractVideoDuration(article.metadata) : undefined;
+
+  const primaryFolder = folders[0];
+  const extraFolderCount = Math.max(0, folders.length - 1);
+  const visibleTags = tags.slice(0, 3);
+  const overflowTagCount = Math.max(0, tags.length - visibleTags.length);
 
   function stopAndRun(event: MouseEvent, action: () => void) {
     event.stopPropagation();
     action();
+  }
+
+  function handleMediaLoad(event: SyntheticEvent<HTMLImageElement>) {
+    if (!media) return;
+    const { naturalWidth, naturalHeight } = event.currentTarget;
+    if (!naturalWidth || !naturalHeight) return;
+    const tooSmall = naturalWidth < 96 || naturalHeight < 96;
+    const tinySquareIcon =
+      naturalWidth <= 128 &&
+      naturalHeight <= 128 &&
+      Math.abs(naturalWidth - naturalHeight) <= 4;
+    if (tooSmall || tinySquareIcon) {
+      setFailedMediaUrl(media.url);
+    }
   }
 
   const quickActions = (
@@ -167,29 +210,69 @@ export function LibraryItemCard({
     </div>
   );
 
-  const taxonomyRow =
-    visibleFolders.length > 0 || visibleTags.length > 0 ? (
+  const titleBlock = (
+    <button
+      type="button"
+      className="library-item-title-btn"
+      onClick={(event) => stopAndRun(event, onOpen)}
+    >
+      <span className="library-title-row">
+        <span
+          className={`library-read-dot ${isRead ? "is-read" : "is-unread"}`}
+          title={readStatusLabel}
+          aria-label={readStatusLabel}
+        />
+        <h2>{titleText}</h2>
+      </span>
+    </button>
+  );
+  const previewBlock = preview ? (
+    preview.kind === "highlight" ? (
       <div
-        className="library-card-taxonomy"
+        className={`library-card-preview is-highlight is-hl-${preview.color}`}
+      >
+        <p className="library-card-preview-text">
+          {preview.before}
+          <mark
+            className={`library-card-mark ${
+              preview.hasHighlight
+                ? `is-style-${preview.style}`
+                : "is-style-thought"
+            }`}
+          >
+            {preview.highlight}
+          </mark>
+          {preview.after}
+        </p>
+        {preview.note && (
+          <p className="library-card-mark-note" title={preview.note}>
+            <MessageSquareText size={11} aria-hidden="true" />
+            <span>{preview.note}</span>
+          </p>
+        )}
+      </div>
+    ) : preview.kind === "note" ? (
+      <div className="library-card-preview is-note">
+        <p className="library-card-preview-text">
+          <NotebookPen
+            size={11}
+            className="library-card-note-icon"
+            aria-hidden="true"
+          />
+          <span>{preview.text}</span>
+        </p>
+      </div>
+    ) : (
+      <p className="library-card-excerpt">{preview.text}</p>
+    )
+  ) : null;
+
+  const tagsRow =
+    cardDisplay.showTags && visibleTags.length > 0 ? (
+      <div
+        className="library-card-tags"
         onClick={(event) => event.stopPropagation()}
       >
-        {visibleFolders.map((item) => (
-          <button
-            key={`f-${item.id}`}
-            type="button"
-            className="library-chip library-chip-folder"
-            onClick={(event) =>
-              stopAndRun(event, () => onSelectFolder(item.id))
-            }
-          >
-            <Folder
-              size={11}
-              style={item.color ? { color: item.color } : undefined}
-              aria-hidden="true"
-            />
-            <span>{item.name}</span>
-          </button>
-        ))}
         {visibleTags.map((item) => (
           <button
             key={`t-${item.id}`}
@@ -198,137 +281,169 @@ export function LibraryItemCard({
             onClick={(event) => stopAndRun(event, () => onSelectTag(item.id))}
           >
             <Hash
-              size={11}
+              size={10}
               style={item.color ? { color: item.color } : undefined}
               aria-hidden="true"
             />
             <span>{item.name}</span>
           </button>
         ))}
-        {overflowCount > 0 && (
-          <span className="library-chip-more">+{overflowCount}</span>
+        {overflowTagCount > 0 && (
+          <span className="library-chip-more">+{overflowTagCount}</span>
         )}
       </div>
     ) : null;
 
+  const footerBar = (
+    <div className="library-card-footer">
+      <div className="library-card-footer-left">
+        <span className="library-site-badge" title={site.name}>
+          {showSiteIcon ? (
+            <img
+              className="library-site-logo"
+              src={site.iconUrl!}
+              alt=""
+              width={16}
+              height={16}
+              loading="lazy"
+              onError={() => setFailedSiteIconUrl(site.iconUrl ?? null)}
+            />
+          ) : (
+            <span
+              className={`library-site-monogram tone-${site.tone}`}
+              aria-hidden="true"
+            >
+              {site.monogram}
+            </span>
+          )}
+          <span className="library-site-name">{site.name}</span>
+        </span>
+        {cardDisplay.showFolder && primaryFolder && (
+          <>
+            <span className="library-footer-sep" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              className="library-footer-folder"
+              title={primaryFolder.name}
+              onClick={(event) =>
+                stopAndRun(event, () => onSelectFolder(primaryFolder.id))
+              }
+            >
+              <Folder
+                size={11}
+                style={
+                  primaryFolder.color
+                    ? { color: primaryFolder.color }
+                    : undefined
+                }
+                aria-hidden="true"
+              />
+              <span className="library-footer-folder-name">
+                {primaryFolder.name}
+              </span>
+              {extraFolderCount > 0 && (
+                <span className="library-footer-folder-more">
+                  +{extraFolderCount}
+                </span>
+              )}
+            </button>
+          </>
+        )}
+      </div>
+
+      <div className="library-card-footer-right">
+        {cardDisplay.showHighlights && article.marks.length > 0 && (
+          <span
+            className="library-footer-highlights"
+            title={`${article.marks.length} ${m.library_annotations()}`}
+          >
+            <Highlighter size={11} aria-hidden="true" />
+            <span>{article.marks.length}</span>
+          </span>
+        )}
+        {savedDateLabel && (
+          <time className="library-footer-time" dateTime={savedIso}>
+            {savedDateLabel}
+          </time>
+        )}
+      </div>
+    </div>
+  );
+
   if (viewMode === "list") {
     return (
       <article
-        className={`library-list-row ${entry.is_read ? "is-read" : ""} ${entry.is_archived ? "is-archived" : ""}`}
+        className={`library-list-row ${hasMedia ? "has-media" : "is-text-only"} ${isRead ? "is-read" : "is-unread"} ${entry.is_archived ? "is-archived" : ""}`}
         onClick={onOpen}
       >
         <div className="library-list-main">
-          <div className="library-card-source">
-            <span className="library-source-group">
-              {isUnread && (
-                <span className="library-unread-dot" aria-hidden="true" />
-              )}
-              <span className="library-source-host">{source || "Lateron"}</span>
-              {entry.author && (
-                <>
-                  <span className="library-meta-sep" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="library-source-author">{entry.author}</span>
-                </>
-              )}
-            </span>
-            <span className="library-source-right">
-              <span className="library-reading-time">
-                <Clock size={11} aria-hidden="true" />
-                {m.library_reading_minutes_short({
-                  minutes: String(readingMinutes),
-                })}
-              </span>
-              {entry.is_starred && (
-                <Star
-                  size={12}
-                  className="library-star-mark"
-                  fill="currentColor"
-                  aria-hidden="true"
+          {titleBlock}
+          {previewBlock}
+          {tagsRow}
+          {footerBar}
+        </div>
+
+        {(hasMedia || cardDisplay.showFloatingActions) && (
+          <div className="library-list-aside">
+            {hasMedia && media && (
+              <div className="library-list-thumb">
+                <img
+                  src={media.url}
+                  alt=""
+                  loading="lazy"
+                  onLoad={handleMediaLoad}
+                  onError={() => setFailedMediaUrl(media.url)}
                 />
-              )}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className="library-item-title-btn"
-            onClick={(event) => stopAndRun(event, onOpen)}
-          >
-            <h2>{titleText}</h2>
-          </button>
-
-          {excerpt && <p className="library-card-excerpt">{excerpt}</p>}
-
-          <div className="library-list-foot">
-            <div className="library-card-meta-left">
-              <span>{formatSavedDate(entry.saved_at)}</span>
-              {article.marks.length > 0 && (
-                <span className="library-meta-badge">
-                  <Highlighter size={11} aria-hidden="true" />
-                  {article.marks.length}
-                </span>
-              )}
-              {hasNote && (
-                <span className="library-meta-badge">
-                  <FileText size={11} aria-hidden="true" />
-                  {m.library_note_badge()}
-                </span>
-              )}
-              {progressPercent >= 5 && progressPercent < 98 && (
-                <span className="library-meta-progress">
-                  {m.library_reading_progress({
-                    percent: String(progressPercent),
-                  })}
-                </span>
-              )}
-            </div>
-            {taxonomyRow}
-          </div>
-        </div>
-
-        <div className="library-list-aside">
-          {hasCover && (
-            <div className="library-list-thumb">
-              <img
-                src={entry.cover_url!}
-                alt=""
-                loading="lazy"
-                onError={() => setCoverFailed(true)}
-              />
-              {progressPercent >= 5 && (
-                <span className="library-progress-track" aria-hidden="true">
+                {media.kind === "video" && (
                   <span
-                    className="library-progress-fill"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </span>
-              )}
-            </div>
-          )}
-          {quickActions}
-        </div>
+                    className="library-media-video-badge is-compact"
+                    aria-hidden="true"
+                  >
+                    <Play size={10} fill="currentColor" />
+                  </span>
+                )}
+                {cardDisplay.showProgress && progressPercent >= 5 && (
+                  <span className="library-progress-track" aria-hidden="true">
+                    <span
+                      className="library-progress-fill"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </span>
+                )}
+              </div>
+            )}
+            {cardDisplay.showFloatingActions && quickActions}
+          </div>
+        )}
       </article>
     );
   }
 
   return (
     <article
-      className={`library-card ${hasCover ? "has-cover" : "is-text-only"} tone-${tone} ${entry.is_read ? "is-read" : ""} ${entry.is_archived ? "is-archived" : ""}`}
+      className={`library-card ${hasMedia ? "has-cover" : "is-text-only"} tone-${site.tone} ${isRead ? "is-read" : "is-unread"} ${entry.is_archived ? "is-archived" : ""}`}
       onClick={onOpen}
     >
-      {hasCover ? (
+      {hasMedia && media ? (
         <div className="library-card-media">
           <img
             className="library-card-cover"
-            src={entry.cover_url!}
+            src={media.url}
             alt=""
             loading="lazy"
-            onError={() => setCoverFailed(true)}
+            onLoad={handleMediaLoad}
+            onError={() => setFailedMediaUrl(media.url)}
           />
-          {quickActions}
-          {progressPercent >= 5 && (
+          {media.kind === "video" && (
+            <span className="library-media-video-badge" aria-hidden="true">
+              <Play size={11} fill="currentColor" />
+              {videoDuration && <span>{videoDuration}</span>}
+            </span>
+          )}
+          {cardDisplay.showFloatingActions && quickActions}
+          {cardDisplay.showProgress && progressPercent >= 5 && (
             <span className="library-progress-track" aria-hidden="true">
               <span
                 className="library-progress-fill"
@@ -338,90 +453,31 @@ export function LibraryItemCard({
           )}
         </div>
       ) : (
-        progressPercent >= 5 && (
-          <span
-            className="library-progress-track library-progress-track-top"
-            aria-hidden="true"
-          >
+        <>
+          <div className={`library-card-text-accent tone-${site.tone}`} aria-hidden="true" />
+          {cardDisplay.showProgress && progressPercent >= 5 && (
             <span
-              className="library-progress-fill"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </span>
-        )
+              className="library-progress-track library-progress-track-top"
+              aria-hidden="true"
+            >
+              <span
+                className="library-progress-fill"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+          )}
+          {cardDisplay.showFloatingActions && quickActions}
+        </>
       )}
 
       <div className="library-card-body">
-        <div className="library-card-source">
-          <span className="library-source-group">
-            {isUnread && (
-              <span className="library-unread-dot" aria-hidden="true" />
-            )}
-            <span className="library-source-host">{source || "Lateron"}</span>
-            {entry.author && (
-              <>
-                <span className="library-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="library-source-author">{entry.author}</span>
-              </>
-            )}
-          </span>
-          <span className="library-source-right">
-            <span className="library-reading-time">
-              {m.library_reading_minutes_short({
-                minutes: String(readingMinutes),
-              })}
-            </span>
-            {entry.is_starred && (
-              <Star
-                size={12}
-                className="library-star-mark"
-                fill="currentColor"
-                aria-hidden="true"
-              />
-            )}
-          </span>
-        </div>
+        {titleBlock}
 
-        <button
-          type="button"
-          className="library-item-title-btn"
-          onClick={(event) => stopAndRun(event, onOpen)}
-        >
-          <h2>{titleText}</h2>
-        </button>
+        {!hasMedia && previewBlock}
 
-        {excerpt && <p className="library-card-excerpt">{excerpt}</p>}
+        {tagsRow}
 
-        {taxonomyRow}
-
-        <div className="library-card-meta">
-          <span className="library-card-meta-left">
-            <span>{formatSavedDate(entry.saved_at)}</span>
-            {article.marks.length > 0 && (
-              <span className="library-meta-badge">
-                <Highlighter size={11} aria-hidden="true" />
-                {article.marks.length}
-              </span>
-            )}
-            {hasNote && (
-              <span className="library-meta-badge">
-                <FileText size={11} aria-hidden="true" />
-              </span>
-            )}
-            {progressPercent >= 5 && progressPercent < 98 && (
-              <span className="library-meta-progress">
-                {m.library_reading_progress({
-                  percent: String(progressPercent),
-                })}
-              </span>
-            )}
-          </span>
-          {!hasCover && (
-            <span className="library-card-meta-actions">{quickActions}</span>
-          )}
-        </div>
+        {footerBar}
       </div>
     </article>
   );

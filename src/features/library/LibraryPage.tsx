@@ -29,6 +29,7 @@ import {
   LibraryTaxonomyDialog,
   useLibraryTaxonomy,
 } from "./page/LibraryTaxonomy";
+import { useBodyScrollLock } from "./useBodyScrollLock";
 
 const LibraryReader = lazy(async () => ({
   default: (await import("./reader")).LibraryReader,
@@ -57,7 +58,14 @@ export function LibraryPage({
   } = useLibraryData(token);
   const { index, articles, selected, prevArticle, nextArticle, filters } =
     useLibraryFilters(library.data, read);
-  const { sort, updateSort, viewMode, updateViewMode } = filters;
+  const {
+    sort,
+    updateSort,
+    viewMode,
+    updateViewMode,
+    cardDisplay,
+    updateCardDisplay,
+  } = filters;
   const sidebar = useLibrarySidebar();
   const { sidebarOpen, setSidebarOpen, mobileDrawerOpen, setMobileDrawerOpen } =
     sidebar;
@@ -72,6 +80,12 @@ export function LibraryPage({
   const [preferencesTab, setPreferencesTab] =
     useState<PreferencesTab>("general");
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+  useBodyScrollLock(
+    mobileDrawerOpen ||
+      preferencesOpen ||
+      Boolean(taxonomyModal) ||
+      signOutConfirmOpen,
+  );
 
   const header = useLibraryHeader();
   const { searchInputRef } = header;
@@ -129,7 +143,8 @@ export function LibraryPage({
     taxonomyModal,
   ]);
 
-  if (!token) return <LibrarySignIn read={read} />;
+  const localPreview = Boolean(import.meta.env.DEV && !token);
+  if (!token && !localPreview) return <LibrarySignIn read={read} />;
   if (library.isPending) {
     return <LibraryLoadingSkeleton />;
   }
@@ -169,8 +184,10 @@ export function LibraryPage({
       planExpiresAt={planExpiresAt}
       viewMode={viewMode}
       sort={sort}
+      cardDisplay={cardDisplay}
       onChangeViewMode={updateViewMode}
       onChangeSort={updateSort}
+      onChangeCardDisplay={updateCardDisplay}
       onClose={() => setPreferencesOpen(false)}
     />
   );

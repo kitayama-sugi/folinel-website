@@ -106,15 +106,26 @@ export function LibraryArticles({
   index: LibraryIndex;
   filters: Pick<
     LibraryFilters,
-    "viewMode" | "setFolder" | "setTag" | "hasActiveFilters" | "clearAllFilters"
+    | "viewMode"
+    | "cardDisplay"
+    | "setFolder"
+    | "setTag"
+    | "hasActiveFilters"
+    | "clearAllFilters"
   >;
   layout: ReturnType<typeof useMasonryLayout>;
   mutatingId: string | null;
   handleToggleFlag: ToggleFlag;
   onRead: (id: string) => void;
 }) {
-  const { viewMode, setFolder, setTag, hasActiveFilters, clearAllFilters } =
-    filters;
+  const {
+    viewMode,
+    cardDisplay,
+    setFolder,
+    setTag,
+    hasActiveFilters,
+    clearAllFilters,
+  } = filters;
   const { setContentWrapEl, masonryColumns } = layout;
 
   function renderArticleCard(article: LibraryArticle) {
@@ -124,6 +135,7 @@ export function LibraryArticles({
         key={id}
         article={article}
         viewMode={viewMode}
+        cardDisplay={cardDisplay}
         folders={index.articleFolders.get(id) ?? emptyFolders}
         tags={index.articleTags.get(id) ?? emptyTags}
         busy={mutatingId === id}
