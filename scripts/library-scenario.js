@@ -1,6 +1,18 @@
 // Runs only in the isolated profile created by check-library.ts.
 (() => {
   const send = window.fetch.bind(window);
+  const layoutObservers = new Set();
+  const NativeResizeObserver = window.ResizeObserver;
+  window.ResizeObserver = class extends NativeResizeObserver {
+    observe(target, options) {
+      if (target.matches(".library-content-wrap")) layoutObservers.add(this);
+      super.observe(target, options);
+    }
+    disconnect() {
+      layoutObservers.delete(this);
+      super.disconnect();
+    }
+  };
   const session = "lateron.website.session.v1";
   const config = "lateron.reader.ai.config.v1";
   const historyKey = "lateron.reader.ai.history.v1";
@@ -34,9 +46,20 @@
       },
     ],
   };
+  const mutableArticle = {
+    ...article,
+    entry: {
+      ...article.entry,
+      id: "mutable",
+      title: "Mutable body",
+      saved_at: 1699999999,
+    },
+    content: { body_key: "mutable-body", result_json: "{}" },
+  };
   const operations = [];
   let slowSnapshot = false;
   let failSnapshot = false;
+  let failBody = false;
   let pendingCompletion;
   let snapshots = 0,
     bodies = 0,
@@ -84,11 +107,20 @@
         if (slowSnapshot) await wait(200);
         if (failSnapshot)
           return Response.json({ message: "Refresh failed" }, { status: 503 });
-        return Response.json({ version: "1", articles: [article] });
+        return Response.json({
+          version: "1",
+          articles: [article, mutableArticle],
+        });
       }
-      case "get":
+      case "get": {
         bodies++;
-        return Response.json({ key, markdown });
+        if (failBody)
+          return Response.json(
+            { message: "Body refresh failed" },
+            { status: 503 },
+          );
+        return Response.json({ key: JSON.parse(options.body).key, markdown });
+      }
       case "completions":
         if (pendingCompletion) {
           pendingCompletion.signal = options.signal;
@@ -164,6 +196,23 @@
     await until(() => snapshots === 4, "follow-up refresh");
     await wait(120);
     assert(snapshots === 4 && bodies === 0, "refresh during load");
+    await click(".library-view-toggle button:last-child");
+    await find(".library-list");
+    assert(
+      layoutObservers.size === 0 && !$(".library-masonry"),
+      "list skips grid observation",
+    );
+    assert(
+      document.querySelectorAll(".library-item-title-btn").length === 2,
+      "list preserves articles",
+    );
+    await click(".library-view-toggle button:first-child");
+    await find(".library-masonry");
+    await until(() => layoutObservers.size === 1, "grid observation restored");
+    assert(
+      document.querySelectorAll(".library-item-title-btn").length === 2,
+      "grid restores articles",
+    );
     if (innerWidth <= 1024) await click(".library-mobile-open");
     await click(".library-account-card");
     await click(".library-account-menu-item");
@@ -348,6 +397,10 @@
     await wait(80);
     await click(".reader-toolbar-left button");
     await find(".library-item-title-btn");
+    assert(
+      $(".library-masonry") && layoutObservers.size === 1,
+      "reader return restores grid",
+    );
     const positions = operations.filter((o) => o.type === "position");
     assert(
       positions.length === 2 &&
@@ -355,6 +408,60 @@
         positions[1].block > 100,
       "quick exit progress",
     );
+    const mutableCard = [
+      ...document.querySelectorAll(".library-item-title-btn"),
+    ].find((button) => button.textContent === "Mutable body");
+    assert(mutableCard, "mutable article listed");
+    mutableCard.click();
+    const mutableScroll = await find(".reader-scroll");
+    const cachedMarkdown = await find(".reader-markdown");
+    const cachedHighlight = await find(".reader-hl-underline");
+    mutableScroll.scrollTop =
+      (mutableScroll.scrollHeight - mutableScroll.clientHeight) * 0.2;
+    await wait(80);
+    const cachedTop = mutableScroll.scrollTop;
+    const cachedMaxScroll = mutableScroll.scrollHeight - mutableScroll.clientHeight;
+    const cachedProgress = cachedTop / cachedMaxScroll;
+    const readingAnchor = [...cachedMarkdown.querySelectorAll("p")].find(
+      (paragraph) =>
+        paragraph.getBoundingClientRect().top >=
+        mutableScroll.getBoundingClientRect().top + 8,
+    );
+    assert(readingAnchor, "visible reading anchor");
+    const cachedAnchorTop = readingAnchor.getBoundingClientRect().top;
+    const positionPreserved = () =>
+      mutableScroll.scrollTop > 0 &&
+      readingAnchor.isConnected &&
+      Math.abs(readingAnchor.getBoundingClientRect().top - cachedAnchorTop) < 2;
+    failBody = true;
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+    await find(".reader-body-error");
+    assert(
+      cachedMarkdown.isConnected &&
+        cachedHighlight.isConnected &&
+        cachedMarkdown.textContent.includes("Paragraph 119") &&
+        positionPreserved(),
+      `body refetch failure preserves text, marks and reading anchor: ${JSON.stringify({ markdownConnected: cachedMarkdown.isConnected, highlightConnected: cachedHighlight.isConnected, cachedTop, actualTop: mutableScroll.scrollTop, cachedAnchorTop, actualAnchorTop: readingAnchor.getBoundingClientRect().top })}`,
+    );
+    const savedDuringFailure = await until(
+      () => operations.findLast((operation) => operation.entry === "mutable" && operation.type === "position"),
+      "reading progress submitted during body failure",
+    );
+    assert(
+      Math.abs(savedDuringFailure.progress - cachedProgress) < 0.000001,
+      `body failure preserves persisted progress: ${JSON.stringify({ expected: cachedProgress, saved: savedDuringFailure.progress })}`,
+    );
+    assert(mutableScroll.scrollHeight - mutableScroll.clientHeight === cachedMaxScroll, "body notice does not change reading geometry");
+    failBody = false;
+    await click(".reader-body-error button");
+    await until(() => !$(".reader-body-error"), "body retry recovery");
+    assert(
+      cachedMarkdown.isConnected && positionPreserved(),
+      "body retry keeps reader and reading anchor",
+    );
+    await click(".reader-toolbar-left button");
+    await find(".library-item-title-btn");
     localStorage.setItem(session, "second");
     window.dispatchEvent(new StorageEvent("storage", { key: session }));
     await until(

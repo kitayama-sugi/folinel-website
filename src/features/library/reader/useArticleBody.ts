@@ -37,6 +37,28 @@ export function resolveArticleBodyFetchPlan(
   };
 }
 
+export function resolveArticleBodyState(
+  query: {
+    data: string | undefined;
+    isPending: boolean;
+    isFetching: boolean;
+    isError: boolean;
+    error: unknown;
+  },
+  retry: () => void,
+): ArticleBodyState {
+  const { data } = query;
+  const isReady = typeof data === "string";
+  return {
+    markdown: isReady ? data : "",
+    isReady,
+    isLoading: !isReady && query.isPending,
+    isFetching: query.isFetching,
+    error: query.isError ? query.error : null,
+    retry,
+  };
+}
+
 export function useArticleBody(article: LibraryArticle): ArticleBodyState {
   const revision = sessionRevision();
   const hasSession = Boolean(getSessionToken());
@@ -63,15 +85,7 @@ export function useArticleBody(article: LibraryArticle): ArticleBodyState {
     };
   }
 
-  const isReady = query.isSuccess && typeof query.data === "string";
-  return {
-    markdown: isReady ? query.data : "",
-    isReady,
-    isLoading: query.isPending,
-    isFetching: query.isFetching,
-    error: query.isError ? query.error : null,
-    retry: () => {
-      void query.refetch();
-    },
-  };
+  return resolveArticleBodyState(query, () => {
+    void query.refetch();
+  });
 }

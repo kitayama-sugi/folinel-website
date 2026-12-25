@@ -232,6 +232,28 @@ export function LibraryReader({
   );
 
   const body = useArticleBody(article);
+  const bodyError = body.error != null && (
+    <div className="reader-body-error" role="alert">
+      <div className="reader-body-error-head">
+        <CloudOff size={16} aria-hidden="true" />
+        <span>{m.reader_body_load_failed()}</span>
+      </div>
+      <p className="reader-body-error-desc">{errorMessage(body.error)}</p>
+      <button
+        type="button"
+        className="cta-secondary cta-sm"
+        disabled={body.isFetching}
+        onClick={body.retry}
+      >
+        <RefreshCw
+          size={14}
+          className={body.isFetching ? "is-spinning" : ""}
+          aria-hidden="true"
+        />
+        {m.account_reload()}
+      </button>
+    </div>
+  );
   const mediaIndex = useMemo(
     () =>
       createReaderMediaIndex(
@@ -756,31 +778,11 @@ export function LibraryReader({
                 <div className="skeleton-line" style={{ width: "94%", height: 14 }} />
                 <div className="skeleton-line" style={{ width: "82%", height: 14 }} />
               </div>
-            ) : body.error != null ? (
-              <div className="reader-body-error" role="alert">
-                <div className="reader-body-error-head">
-                  <CloudOff size={16} aria-hidden="true" />
-                  <span>{m.reader_body_load_failed()}</span>
-                </div>
-                <p className="reader-body-error-desc">
-                  {errorMessage(body.error)}
-                </p>
-                <button
-                  type="button"
-                  className="cta-secondary cta-sm"
-                  disabled={body.isFetching}
-                  onClick={body.retry}
-                >
-                  <RefreshCw
-                    size={14}
-                    className={body.isFetching ? "is-spinning" : ""}
-                    aria-hidden="true"
-                  />
-                  {m.account_reload()}
-                </button>
-              </div>
+            ) : !body.isReady && bodyError ? (
+              bodyError
             ) : (
               <>
+                {bodyError}
                 <ReaderMarkdown
                   markdownRef={markdownRef}
                   blocks={blocks}

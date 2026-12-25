@@ -9,6 +9,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { SiteNoticeBanner } from "../components/SiteNoticeBanner";
 import { sessionRevision, subscribeSession } from "../features/auth/session";
+import { isRetiredPrivateQuery } from "../features/auth/queryCache";
 import { getHtmlLang, LOCALE_REDIRECT_SCRIPT } from "../lib/i18n";
 import {
   buildSocialMeta,
@@ -78,9 +79,7 @@ function Root() {
       revision = sessionRevision();
       // Also retire inactive snapshots after a login change in another tab.
       queryClient.removeQueries({
-        predicate: ({ queryKey }) =>
-          (queryKey[0] === "account" || queryKey[0] === "library") &&
-          queryKey.at(-1) !== revision,
+        predicate: (query) => isRetiredPrivateQuery(query, revision),
       });
     });
   }, [queryClient]);

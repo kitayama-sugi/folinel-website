@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentMembership, getMemberships } from "../../account/api";
 import { signOut } from "../../auth/api";
 import { useNavAccount } from "../../auth/hooks";
+import { isPrivateQuery } from "../../auth/queryCache";
 import {
   getSessionToken,
   sessionRevision,
@@ -41,13 +42,9 @@ export function useLibraryAccount(token: string | null) {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
       }
       if (token !== getSessionToken()) return;
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ["account"] }),
-        queryClient.cancelQueries({ queryKey: ["library"] }),
-      ]);
+      await queryClient.cancelQueries({ predicate: isPrivateQuery });
       if (token !== getSessionToken()) return;
-      queryClient.removeQueries({ queryKey: ["account"] });
-      queryClient.removeQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ predicate: isPrivateQuery });
       setSessionToken(null);
     },
   });

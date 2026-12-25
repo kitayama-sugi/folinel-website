@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../../lib/api";
 import { getAccountSession } from "./api";
 import { authCompletionDestination } from "../extension-login/api";
+import { isPrivateQuery } from "./queryCache";
 import {
   getSessionToken,
   sessionRevision,
@@ -17,12 +18,8 @@ export function useAuthCompletion(extensionCode?: string, library?: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return async (token: string, email?: string) => {
-    await Promise.all([
-      queryClient.cancelQueries({ queryKey: ["account"] }),
-      queryClient.cancelQueries({ queryKey: ["library"] }),
-    ]);
-    queryClient.removeQueries({ queryKey: ["account"] });
-    queryClient.removeQueries({ queryKey: ["library"] });
+    await queryClient.cancelQueries({ predicate: isPrivateQuery });
+    queryClient.removeQueries({ predicate: isPrivateQuery });
     setSessionToken(token, email);
     if (!extensionCode && library !== undefined) {
       await navigate({

@@ -43,10 +43,7 @@ function readableToken(token: Token): string {
   if (["br", "space"].includes(token.type)) return "\n";
   if (token.type === "table") {
     const table = token as unknown as { header: Token[]; rows: Token[][] };
-    const cells: Token[][] = table.rows.reduce<Token[][]>(
-      (all, row) => [...all, row],
-      [table.header],
-    );
+    const cells = [table.header, ...table.rows];
     return cells.map((cell) => cell.map(readableToken).join("")).join("\n");
   }
   const withTokens = token as Token & { tokens?: Token[]; text?: string };

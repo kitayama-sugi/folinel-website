@@ -209,13 +209,20 @@ export async function streamAiCompletion(options: {
   let buffer = "";
   let fullContent = "";
   let fullReasoning = "";
+  let completed = false;
+  let skipLeadingLf = false;
 
   const readDelta =
     config.protocol === "anthropic" ? anthropicDelta : openAiDelta;
   const consumeLine = (rawLine: string) => {
     const line = rawLine.trim();
     if (!line.startsWith("data:")) return;
-    const event = parseStreamEvent(line.slice(5));
+    const payload = line.slice(5).trim();
+    if (config.protocol === "openai" && payload === "[DONE]") {
+      completed = true;
+      return;
+    }
+    const event = parseStreamEvent(payload);
     if (!event) return;
     if (event.type === "error" || event.error) {
       const message =
@@ -224,6 +231,10 @@ export async function streamAiCompletion(options: {
           : event.error?.message || event.message;
       throw new Error(message || "AI stream failed");
     }
+    if (config.protocol === "anthropic" && event.type === "message_stop") {
+      completed = true;
+      return;
+    }
     const delta = readDelta(event);
     if (!delta) return;
     if (delta.content) fullContent += delta.content;
@@ -231,20 +242,37 @@ export async function streamAiCompletion(options: {
     onDelta(delta);
   };
 
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? "";
-      for (const line of lines) consumeLine(line);
+  const consumeText = (text: string) => {
+    if (text.length && skipLeadingLf) {
+      if (text.startsWith("\n")) text = text.slice(1);
+      skipLeadingLf = false;
     }
-    consumeLine(buffer + decoder.decode());
-  } catch (failure) {
-    await reader.cancel().catch(() => {});
-    throw failure;
+    buffer += text;
+    let separator: RegExpExecArray | null;
+    while (!completed && (separator = /\r\n|\r|\n/.exec(buffer))) {
+      skipLeadingLf =
+        separator[0] === "\r" && separator.index === buffer.length - 1;
+      const line = buffer.slice(0, separator.index);
+      buffer = buffer.slice(separator.index + separator[0].length);
+      consumeLine(line);
+    }
+  };
+
+  try {
+    while (!completed) {
+      signal?.throwIfAborted();
+      const chunk = await reader.read();
+      signal?.throwIfAborted();
+      if (chunk.done) {
+        consumeText(decoder.decode());
+        if (!completed) consumeLine(buffer);
+        break;
+      }
+      consumeText(decoder.decode(chunk.value, { stream: true }));
+    }
+    signal?.throwIfAborted();
   } finally {
+    await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 

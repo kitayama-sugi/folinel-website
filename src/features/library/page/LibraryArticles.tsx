@@ -37,11 +37,13 @@ const ArticleCard = memo(function ArticleCard({
 const emptyFolders: LibraryItemCardProps["folders"] = [];
 const emptyTags: LibraryItemCardProps["tags"] = [];
 
-function useMasonryColumnCount(): [(node: HTMLElement | null) => void, number] {
+function useMasonryColumnCount(
+  enabled: boolean,
+): [(node: HTMLElement | null) => void, number] {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [columns, setColumns] = useState(2);
   useEffect(() => {
-    if (typeof window === "undefined" || !element) return;
+    if (!enabled || typeof window === "undefined" || !element) return;
 
     const measure = (explicitWidth?: number) => {
       let width = explicitWidth;
@@ -74,20 +76,22 @@ function useMasonryColumnCount(): [(node: HTMLElement | null) => void, number] {
     const onResize = () => measure();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [element]);
+  }, [element, enabled]);
   return [setElement, columns];
 }
 
-export function useMasonryLayout(articles: LibraryArticle[]) {
-  const [setContentWrapEl, masonryColumnCount] = useMasonryColumnCount();
+export function useMasonryLayout(articles: LibraryArticle[], enabled = true) {
+  const [setContentWrapEl, masonryColumnCount] = useMasonryColumnCount(enabled);
   const masonryColumns = useMemo(
     () =>
-      distributeMasonryColumns(
-        articles,
-        masonryColumnCount,
-        estimateCardWeight,
-      ),
-    [articles, masonryColumnCount],
+      enabled
+        ? distributeMasonryColumns(
+            articles,
+            masonryColumnCount,
+            estimateCardWeight,
+          )
+        : [],
+    [articles, masonryColumnCount, enabled],
   );
 
   return { setContentWrapEl, masonryColumns };

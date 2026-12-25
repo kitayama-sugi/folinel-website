@@ -15,6 +15,7 @@ import { BrandLogo } from "../components/BrandLogo";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { getAccountSession, signOut } from "../features/auth/api";
+import { isPrivateQuery } from "../features/auth/queryCache";
 import {
   getSessionToken,
   sessionRevision,
@@ -84,13 +85,9 @@ function AccountPage() {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
       }
       if (token !== getSessionToken()) return;
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ["account"] }),
-        queryClient.cancelQueries({ queryKey: ["library"] }),
-      ]);
+      await queryClient.cancelQueries({ predicate: isPrivateQuery });
       if (token !== getSessionToken()) return;
-      queryClient.removeQueries({ queryKey: ["account"] });
-      queryClient.removeQueries({ queryKey: ["library"] });
+      queryClient.removeQueries({ predicate: isPrivateQuery });
       setSessionToken(null);
     },
   });
@@ -104,10 +101,8 @@ function AccountPage() {
   }, [token, session.data?.user.email]);
   useEffect(() => {
     if (ready && !token) {
-      void queryClient.cancelQueries({ queryKey: ["account"] });
-      queryClient.removeQueries({ queryKey: ["account"] });
-      void queryClient.cancelQueries({ queryKey: ["library"] });
-      queryClient.removeQueries({ queryKey: ["library"] });
+      void queryClient.cancelQueries({ predicate: isPrivateQuery });
+      queryClient.removeQueries({ predicate: isPrivateQuery });
       void navigate({ to: "/login", replace: true });
     }
   }, [ready, token, navigate, queryClient]);

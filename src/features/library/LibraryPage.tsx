@@ -89,7 +89,7 @@ export function LibraryPage({
 
   const header = useLibraryHeader();
   const { searchInputRef } = header;
-  const layout = useMasonryLayout(articles);
+  const layout = useMasonryLayout(articles, viewMode === "grid" && !selected);
   const openPreferences = useCallback((nextTab: PreferencesTab = "general") => {
     setPreferencesTab(nextTab);
     setPreferencesOpen(true);

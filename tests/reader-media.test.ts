@@ -551,3 +551,34 @@ describe("reader lightbox item collection", () => {
     expect(rootRoute).toContain('content: "strict-origin-when-cross-origin"');
   });
 });
+
+describe("reader markdown table text", () => {
+  it("preserves table text, row order and surrounding block indices", () => {
+    const blocks = tokenBlocks(
+      "# Before\n\n| Name | Value |\n| --- | --- |\n| **First** | `1` |\n| Second | 2 |\n\nAfter.\n",
+    );
+    expect(blocks.map((block) => block.text)).toEqual([
+      "Before ",
+      " ",
+      "NameValue First1 Second2",
+      " ",
+      "After. ",
+    ]);
+    expect(blocks[0]?.heading).toEqual({ level: 1, title: "Before" });
+    expect(blocks[2]?.heading).toBeUndefined();
+  });
+
+  it("keeps header-only and large tables compatible", () => {
+    expect(tokenBlocks("| Name | Value |\n| --- | --- |\n")[0]?.text).toBe(
+      "NameValue",
+    );
+    const rows = Array.from({ length: 1000 }, (_, i) => `| R${i} | V${i} |`);
+    const blocks = tokenBlocks(
+      ["| Name | Value |", "| --- | --- |", ...rows].join("\n"),
+    );
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.text).toBe(
+      ["NameValue", ...rows.map((_, i) => `R${i}V${i}`)].join(" "),
+    );
+  });
+});

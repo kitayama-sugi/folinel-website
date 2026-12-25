@@ -591,3 +591,133 @@ describe("selection translation preferences and prompt", () => {
     );
   });
 });
+
+describe("reader AI stream lifecycle", () => {
+  async function complete(
+    protocol: "openai" | "anthropic",
+    chunks: Uint8Array[],
+    options: {
+      open?: boolean;
+      signal?: AbortSignal;
+      onDelta?: (delta: { content?: string; reasoning?: string }) => void;
+    } = {},
+  ) {
+    const originalFetch = globalThis.fetch;
+    let controller: ReadableStreamDefaultController<Uint8Array>;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(current) {
+        controller = current;
+        for (const chunk of chunks) current.enqueue(chunk);
+        if (!options.open) current.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const abort = () => controller.error(options.signal?.reason);
+    options.signal?.addEventListener("abort", abort, { once: true });
+    const deadline = options.open
+      ? setTimeout(
+          () => controller.error(new Error("Stream did not finish")),
+          100,
+        )
+      : undefined;
+    globalThis.fetch = (async () =>
+      new Response(stream, {
+        headers: { "Content-Type": "text/event-stream" },
+      })) as typeof fetch;
+    try {
+      const result = await streamAiCompletion({
+        config: { ...DEFAULT_AI_CONFIG, protocol, apiKey: "mock" },
+        systemPrompt: "",
+        messages: [],
+        signal: options.signal,
+        onDelta: options.onDelta ?? (() => {}),
+      });
+      return { result, cancelled, locked: stream.locked };
+    } finally {
+      clearTimeout(deadline);
+      options.signal?.removeEventListener("abort", abort);
+      globalThis.fetch = originalFetch;
+      expect(stream.locked).toBe(false);
+    }
+  }
+
+  const encoder = new TextEncoder();
+  for (const protocol of ["openai", "anthropic"] as const) {
+    const delta =
+      protocol === "openai"
+        ? {
+            choices: [
+              { delta: { content: "你好", reasoning_content: "思考" } },
+            ],
+          }
+        : {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "你好" },
+          };
+    const terminal =
+      protocol === "openai"
+        ? "[DONE]"
+        : JSON.stringify({ type: "message_stop" });
+
+    it(`finishes and cancels an open ${protocol} stream at the terminal event`, async () => {
+      const seen: string[] = [];
+      const { result, cancelled, locked } = await complete(
+        protocol,
+        [
+          encoder.encode(
+            `data: ${JSON.stringify(delta)}\n\ndata: ${terminal}\n\ndata: {"error":"too late"}\n\n`,
+          ),
+        ],
+        { open: true, onDelta: (value) => seen.push(value.content!) },
+      );
+      expect(result.content).toBe("你好");
+      expect(result.reasoning).toBe(protocol === "openai" ? "思考" : "");
+      expect(seen).toEqual(["你好"]);
+      expect(cancelled).toBe(true);
+      expect(locked).toBe(false);
+    });
+
+    for (const newline of ["\n", "\r", "\r\n"]) {
+      it(`handles ${protocol} ${JSON.stringify(newline)} lines split at every byte`, async () => {
+        const bytes = encoder.encode(
+          `: keepalive${newline}data: ${JSON.stringify(delta)}${newline}${newline}data: ${terminal}`,
+        );
+        const { result } = await complete(
+          protocol,
+          Array.from(bytes, (byte) => new Uint8Array([byte])),
+        );
+        expect(result.content).toBe("你好");
+      });
+    }
+  }
+
+  it("keeps normal EOF compatible without a completion marker", async () => {
+    const { result } = await complete("openai", [
+      encoder.encode('data: {"choices":[{"delta":{"content":"EOF"}}]}'),
+    ]);
+    expect(result).toEqual({ content: "EOF", reasoning: "" });
+  });
+
+  it("propagates cancellation after a partial answer and releases the reader", async () => {
+    const controller = new AbortController();
+    const reason = new DOMException("Stopped", "AbortError");
+    await expect(
+      complete(
+        "openai",
+        [
+          encoder.encode(
+            'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
+          ),
+        ],
+        {
+          open: true,
+          signal: controller.signal,
+          onDelta: () => controller.abort(reason),
+        },
+      ),
+    ).rejects.toBe(reason);
+  });
+});

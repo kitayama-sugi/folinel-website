@@ -8,6 +8,7 @@ import {
 } from "../features/auth/api";
 import { useResendCountdown, retrySeconds } from "../features/auth/hooks";
 import { setSessionToken } from "../features/auth/session";
+import { isPrivateQuery } from "../features/auth/queryCache";
 import { errorMessage } from "../lib/api";
 import { buildSocialMeta } from "../lib/site";
 import * as m from "../paraglide/messages.js";
@@ -46,8 +47,8 @@ function ForgotPasswordPage() {
     try {
       if (reset) {
         await confirmPasswordReset(email, code, newPassword);
-        await queryClient.cancelQueries({ queryKey: ["account"] });
-        queryClient.removeQueries({ queryKey: ["account"] });
+        await queryClient.cancelQueries({ predicate: isPrivateQuery });
+        queryClient.removeQueries({ predicate: isPrivateQuery });
         setSessionToken(null);
         setNewPassword("");
         setCode("");
