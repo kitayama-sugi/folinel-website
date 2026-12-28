@@ -4,7 +4,7 @@ export const PUBLIC_API_ENDPOINTS = {
   pricing: "/api/v1/pricing",
   notice: "/api/v1/site-notice",
 } as const;
-export const DEFAULT_PUBLIC_API_ORIGIN = "https://api.lateron.app";
+export const DEFAULT_PUBLIC_API_ORIGIN = "https://api.whispera.ink";
 
 export function publicApiOrigin(
   value: string,

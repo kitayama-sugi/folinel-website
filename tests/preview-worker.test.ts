@@ -74,6 +74,40 @@ test("预览配置独立指定测试上游和构建，正式门禁不变", async
   );
 });
 
+test("本次公开部署显式关闭预览、保留草稿与默认内容门禁", async () => {
+  const config = Bun.JSONC.parse(
+    await Bun.file(new URL("wrangler.public-draft.jsonc", root)).text(),
+  );
+  const production = Bun.JSONC.parse(
+    await Bun.file(new URL("wrangler.jsonc", root)).text(),
+  );
+  const { scripts } = await Bun.file(new URL("package.json", root)).json();
+  expect(config).toMatchObject({
+    name: "lateron-website",
+    main: "worker.ts",
+    compatibility_date: "2026-01-01",
+    routes: [{ pattern: "whispera.ink", custom_domain: true }],
+    build: { command: "bun run build" },
+    vars: {
+      WEBSITE_PREVIEW: "false",
+      WEBSITE_API_ORIGIN: "https://api.whispera.ink",
+    },
+    assets: {
+      directory: "./dist/client",
+      binding: "ASSETS",
+      run_worker_first: true,
+      html_handling: "none",
+      not_found_handling: "none",
+    },
+  });
+  expect(production).toMatchObject({
+    build: { command: "bun run build:release" },
+  });
+  expect(scripts["build:release"]).toBe(
+    "bun run build && bun run check:release",
+  );
+});
+
 test("预览页面、跳转、资源、错误和 HEAD 均禁止索引，状态与缓存不变", async () => {
   const { env } = preview();
   for (const [path, status] of [

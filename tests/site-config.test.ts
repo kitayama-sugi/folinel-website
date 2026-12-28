@@ -27,6 +27,10 @@ import {
   APP_ORIGIN,
 } from "../src/lib/siteConfig";
 import { LEGAL_PUBLICATION } from "../src/lib/publication";
+import { DEFAULT_PUBLIC_API_ORIGIN } from "../src/lib/publicApiConfig";
+import { SITE_CONFIG } from "../src/lib/site";
+import zh from "../messages/zh.json";
+import en from "../messages/en.json";
 
 const root = new URL("../", import.meta.url);
 test("settings is the single source of locale IDs/default; metadata has exact coverage", () => {
@@ -222,14 +226,16 @@ test("bootstrap safely handles cookie-only, disabled storage, invalid preference
     expect(bootstrap({ path }).redirected).toBeNull();
 });
 
-test("test Web action origins are validated without changing official SEO origins", () => {
-  expect(resolveAppOrigin()).toBe("https://app.lateron.app");
-  expect(resolveAppOrigin("https://app.whispera.ink/")).toBe(
-    "https://app.whispera.ink",
+test("Web action overrides are validated without changing the website SEO origin", () => {
+  expect(resolveAppOrigin()).toBe("https://read.whispera.ink");
+  expect(resolveAppOrigin("https://preview.example.test/")).toBe(
+    "https://preview.example.test",
   );
-  expect(SITE_ORIGIN).toBe("https://lateron.app");
-  expect(APP_ORIGIN).toBe("https://app.lateron.app");
-  expect(renderSitemap()).not.toContain("whispera.ink");
+  expect(SITE_ORIGIN).toBe("https://whispera.ink");
+  expect(APP_ORIGIN).toBe("https://read.whispera.ink");
+  expect(renderSitemap()).not.toMatch(
+    /preview\.example\.test|read\.whispera\.ink/,
+  );
   expect(
     resolveAppOrigin("http://localhost:3001", { allowLocalHttp: true }),
   ).toBe("http://localhost:3001");
@@ -243,4 +249,29 @@ test("test Web action origins are validated without changing official SEO origin
     "https://app.whispera.ink#fragment",
   ])
     expect(() => resolveAppOrigin(value)).toThrow("WEBSITE_APP_ORIGIN");
+});
+
+test("deployment, API, policy contacts and SEO use the whispera.ink domain", async () => {
+  const config = Bun.JSONC.parse(
+    await Bun.file(new URL("wrangler.jsonc", root)).text(),
+  );
+  expect(config).toMatchObject({
+    routes: [{ pattern: new URL(SITE_ORIGIN).hostname, custom_domain: true }],
+  });
+  expect(DEFAULT_PUBLIC_API_ORIGIN).toBe("https://api.whispera.ink");
+  expect(SITE_CONFIG.supportEmail).toBe("support@whispera.ink");
+  expect(renderSitemap()).toContain("https://whispera.ink/zh");
+  expect(renderSitemap()).not.toContain("lateron.app");
+  for (const catalog of [zh, en]) {
+    for (const key of [
+      "terms_s7_p2_email",
+      "privacy_s7_p1_email",
+      "refund_s5_p1_email",
+      "aup_s5_p1_email",
+    ] as const)
+      expect(catalog[key]).toBe(SITE_CONFIG.supportEmail);
+    expect(catalog.pricing_faq_3_a).toContain(new URL(APP_ORIGIN).host);
+    expect(catalog.support_web_a).toContain(new URL(APP_ORIGIN).host);
+    expect(Object.values(catalog).join("\n")).not.toMatch(/lateron\.(app|cc)/);
+  }
 });

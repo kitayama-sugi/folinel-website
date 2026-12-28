@@ -36,7 +36,7 @@ function RefundPage() {
           <li>
             <strong>{m.refund_s2_li1_label()}</strong>
             {m.refund_s2_li1_prefix()}
-            <code>{m.refund_s2_li1_window()}</code>
+            {m.refund_s2_li1_window()}
             {m.refund_s2_li1_suffix()}
           </li>
           <li>
@@ -53,6 +53,8 @@ function RefundPage() {
       <section>
         <h2>{m.refund_s3_title()}</h2>
         <p>{m.refund_s3_p1()}</p>
+        <p>{m.refund_s3_formula()}</p>
+        <p>{m.refund_s3_adjustment()}</p>
       </section>
 
       <section>
@@ -83,7 +85,7 @@ function RefundPage() {
         </ul>
         <p>
           {m.refund_s5_p2_prefix()}
-          <code>{m.refund_s5_p2_days()}</code>
+          {m.refund_s5_p2_days()}
           {m.refund_s5_p2_suffix()}
         </p>
       </section>

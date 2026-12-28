@@ -135,7 +135,7 @@ test("notice scheduling handles future start and exact expiry without polling re
 
 test("publication gate rejects legal drafts/placeholders and unconfirmed offers", () => {
   const legal = Object.fromEntries(
-    ["terms", "privacy", "refund"].map((page) => [
+    ["terms", "privacy", "refund", "aup"].map((page) => [
       page,
       { status: "approved", revisedAt: "2025-01-01" },
     ]),

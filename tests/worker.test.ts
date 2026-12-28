@@ -12,7 +12,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 const request = (path: string, init?: RequestInit) =>
-  new Request(`https://lateron.app${path}`, init);
+  new Request(`https://whispera.ink${path}`, init);
 function assets(reply: (request: Request) => Response | Promise<Response>) {
   const calls: Request[] = [];
   const env: Env = {
@@ -31,9 +31,9 @@ const html = (body = "<h1>Lateron 404</h1>") =>
   });
 
 test("官网跨站链接保留语言", () => {
-  expect(getAppUrl("/login", "zh")).toBe("https://app.lateron.app/zh/login");
+  expect(getAppUrl("/login", "zh")).toBe("https://read.whispera.ink/zh/login");
   expect(getAppUrl("/checkout", "en")).toBe(
-    "https://app.lateron.app/en/checkout",
+    "https://read.whispera.ink/en/checkout",
   );
 });
 test("Worker 匿名 GET 白名单，禁止 cookie/auth/query 及上游响应头泄漏", async () => {
@@ -75,7 +75,7 @@ test("Worker 匿名 GET 白名单，禁止 cookie/auth/query 及上游响应头�
     );
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     const upstream = calls.at(-1)!;
-    expect(upstream.url).toBe(`https://api.lateron.app${path}`);
+    expect(upstream.url).toBe(`https://api.whispera.ink${path}`);
     expect([...upstream.headers.keys()]).toEqual(["accept"]);
     expect(upstream.method).toBe("GET");
     // Bun 1.4.x 的 Request.credentials 反射总是 include；检查真实 fetch 参数。
@@ -152,7 +152,7 @@ test("404 独立语言文件，真实404/noindex/nosniff，GET与HEAD一致", as
     expect(await response.text()).toBe(
       method === "HEAD" ? "" : "<h1>Lateron 404</h1>",
     );
-    expect(calls[0].url).toBe("https://lateron.app/en/404.html");
+    expect(calls[0].url).toBe("https://whispera.ink/en/404.html");
     expect([...calls[0].headers]).toEqual([]);
     expect(calls[0].redirect).toBe("manual");
   }
@@ -225,7 +225,7 @@ test("HTML重验证，仅hash JS/CSS immutable，static HEAD无body", async () =
   expect(response.headers.get("Cache-Control")).toBe(
     "public, max-age=0, must-revalidate",
   );
-  expect(page.calls[0].url).toBe("https://lateron.app/en/index.html");
+  expect(page.calls[0].url).toBe("https://whispera.ink/en/index.html");
   for (const path of [
     "/assets/index-Abc12345.js",
     "/assets/home-Abc_1234.css",
@@ -330,7 +330,7 @@ test("语言选择按合法cookie和Accept-Language q值排序", async () => {
     }),
     env,
   );
-  expect(calls[0].url).toBe("https://lateron.app/en/404.html");
+  expect(calls[0].url).toBe("https://whispera.ink/en/404.html");
 });
 
 test("Worker upstream is environment-configured, never visitor-selected", async () => {

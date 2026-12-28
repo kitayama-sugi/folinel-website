@@ -15,6 +15,7 @@ export function SiteFooter() {
           <Link to="/terms">{m.footer_terms()}</Link>
           <Link to="/privacy">{m.footer_privacy()}</Link>
           <Link to="/refund">{m.footer_refund()}</Link>
+          <Link to="/aup">{m.footer_aup()}</Link>
           <Link to="/support">{m.footer_contact()}</Link>
         </nav>
       </div>

@@ -66,12 +66,16 @@ function TermsPage() {
         <ul>
           <li>{m.terms_s4_li1()}</li>
           <li>{m.terms_s4_li2()}</li>
+          <li>{m.terms_s4_credit_rules()}</li>
           <li>
             {m.terms_s4_li3_prefix()}
             <Link to="/refund">{m.footer_refund()}</Link>
             {m.terms_s4_li3_suffix()}
           </li>
         </ul>
+        <p>{m.terms_s4_delivery()}</p>
+        <p>{m.terms_s4_payment()}</p>
+        <p>{m.terms_s4_refund_summary()}</p>
       </section>
 
       <section>
@@ -83,6 +87,11 @@ function TermsPage() {
           <li>{m.terms_s5_li3()}</li>
         </ul>
         <p>{m.terms_s5_outro()}</p>
+        <p>
+          {m.terms_s5_aup_prefix()}
+          <Link to="/aup">{m.footer_aup()}</Link>
+          {m.terms_s5_aup_suffix()}
+        </p>
       </section>
 
       <section>
@@ -99,7 +108,7 @@ function TermsPage() {
         <p>{m.terms_s7_p1()}</p>
         <p>
           {m.terms_s7_p2_prefix()}
-          <code>{m.terms_s7_p2_law()}</code>
+          {m.terms_s7_p2_law()}
           {m.terms_s7_p2_mid()}
           <code>{m.terms_s7_p2_email()}</code>
           {m.terms_s7_p2_suffix()}

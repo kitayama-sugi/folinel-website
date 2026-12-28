@@ -31,7 +31,7 @@ export function publicationIssues({
   pricingHtml: Record<string, string>;
 }): string[] {
   const issues: string[] = [];
-  for (const page of ["terms", "privacy", "refund"]) {
+  for (const page of ["terms", "privacy", "refund", "aup"]) {
     const approval = legal[page];
     if (approval?.status !== "approved")
       issues.push(`${page}: legal review has not been approved`);
@@ -92,7 +92,7 @@ if (import.meta.main) {
       resolve(`dist/client/${locale}/pricing/index.html`),
       "utf8",
     ).catch(() => "");
-    for (const page of ["terms", "privacy", "refund"] as const) {
+    for (const page of ["terms", "privacy", "refund", "aup"] as const) {
       const html = await readFile(
         resolve(`dist/client/${locale}/${page}/index.html`),
         "utf8",

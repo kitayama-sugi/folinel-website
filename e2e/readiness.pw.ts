@@ -198,7 +198,7 @@ for (const locale of ["en", "zh"]) {
         "polite",
       );
       const text = page.locator(".support-email-code");
-      await expect(text).toHaveText("support@lateron.app");
+      await expect(text).toHaveText("support@whispera.ink");
       await expect(text).toHaveCSS("user-select", "text");
       expect(
         await text.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),

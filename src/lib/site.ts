@@ -20,7 +20,7 @@ export const SITE_CONFIG = {
   name: "Lateron",
   origin: SITE_ORIGIN,
   appOrigin: APP_ACTION_ORIGIN,
-  supportEmail: "support@lateron.app",
+  supportEmail: "support@whispera.ink",
   ogImagePath,
   ogImageWidth: 1200,
   ogImageHeight: 630,

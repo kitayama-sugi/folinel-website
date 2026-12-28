@@ -8,6 +8,7 @@ import {
   LOCALE_METADATA,
   LOCALE_STORAGE_KEY,
   SITE_LOCALES,
+  SITE_ORIGIN,
   localizedPath,
   notFoundAssetPath,
   ogImagePath,
@@ -99,7 +100,7 @@ export function renderOgHtml(
   assert.match(logoDataUrl, /^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
   return `<!doctype html><html lang="${LOCALE_METADATA[locale].htmlLang}"><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}body{margin:0;width:1200px;height:630px;background:#f6f4ef;color:#252523;font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}main{height:100%;padding:60px 72px;border:18px solid #e8e5dc;display:flex;flex-direction:column;justify-content:space-between}img{width:260px;height:96px;object-fit:contain;object-position:left}h1{font-size:52px;line-height:1.35;letter-spacing:-1px;margin:12px 0;font-weight:650}p{margin:0;font-size:24px;color:#5d635c}
-</style></head><body><main><img src="${logoDataUrl}" alt="Lateron"><h1>${message(messages, "home_hero_title_line1")}<br>${message(messages, "home_hero_title_line2")}</h1><p>Lateron · lateron.app</p></main></body></html>`;
+</style></head><body><main><img src="${logoDataUrl}" alt="Lateron"><h1>${message(messages, "home_hero_title_line1")}<br>${message(messages, "home_hero_title_line2")}</h1><p>Lateron · ${escapeHtml(new URL(SITE_ORIGIN).host)}</p></main></body></html>`;
 }
 
 export async function checkOgImages(directory: URL) {

@@ -148,7 +148,7 @@ describe("SEO, OpenGraph, and production asset templates", () => {
       expect(testHtml).toContain(`href="https://app.whispera.ink/${locale}"`);
       expect(testHtml).not.toContain('href="https://app.lateron.app');
       expect(getCanonicalUrl("/", locale)).toBe(
-        `https://lateron.app/${locale}`,
+        `https://whispera.ink/${locale}`,
       );
       expect(() =>
         renderNotFoundHtml(
@@ -193,6 +193,8 @@ describe("SEO, OpenGraph, and production asset templates", () => {
       expect(html).toContain(escapeHtml(messages.home_hero_title_line1));
       expect(html).toContain('src="data:image/png;base64,AAAA"');
       expect(html).toContain("width:1200px;height:630px");
+      expect(html).toContain("Lateron · whispera.ink");
+      expect(html).not.toContain("lateron.app");
       expect(html).not.toContain("https://");
       results.push(html);
     }
