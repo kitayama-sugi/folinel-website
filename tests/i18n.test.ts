@@ -117,12 +117,21 @@ describe("Paraglide i18n routing and catalogs", () => {
     }
   });
 
-  test("English catalog contains no leftover Chinese characters", async () => {
+  test("English catalog is translated except for the confirmed operator's legal name", async () => {
     const en = (await Bun.file(
       new URL("messages/en.json", root),
     ).json()) as Record<string, string>;
+    const legalNameKeys = new Set([
+      "terms_s1_p1_entity",
+      "privacy_s1_p1_entity",
+      "aup_s1_p1_entity",
+    ]);
     for (const [key, value] of Object.entries(en)) {
       if (key === "$schema") continue;
+      if (legalNameKeys.has(key)) {
+        expect(value, `en.${key}`).toBe("丁示例 (Ding Shili)");
+        continue;
+      }
       expect(value, `en.${key}`).not.toMatch(/[\u4e00-\u9fff]/);
     }
   });

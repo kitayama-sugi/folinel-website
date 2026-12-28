@@ -1,0 +1,18 @@
+{
+  "name": "lateron-website",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-01",
+  "routes": [{ "pattern": "whispera.ink", "custom_domain": true }],
+  "build": { "command": "bun run build:preview" },
+  "vars": {
+    "WEBSITE_PREVIEW": "true",
+    "WEBSITE_API_ORIGIN": "https://api.whispera.ink",
+  },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true,
+  },
+}

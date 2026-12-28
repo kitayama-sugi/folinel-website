@@ -5,10 +5,11 @@ export const COMMERCIAL_PUBLICATION = {
 };
 
 export const LEGAL_PUBLICATION: Record<
-  "terms" | "privacy" | "refund",
-  { status: "draft" | "approved"; revisedAt: string | null }
+  "terms" | "privacy" | "refund" | "aup",
+  { status: "draft" | "approved"; revisedAt: string | null; version: string }
 > = {
-  terms: { status: "draft", revisedAt: null },
-  privacy: { status: "draft", revisedAt: null },
-  refund: { status: "draft", revisedAt: null },
+  terms: { status: "draft", revisedAt: null, version: "1.0" },
+  privacy: { status: "draft", revisedAt: null, version: "1.0" },
+  refund: { status: "draft", revisedAt: null, version: "1.0" },
+  aup: { status: "draft", revisedAt: null, version: "1.0" },
 };

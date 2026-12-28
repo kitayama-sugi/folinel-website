@@ -54,6 +54,7 @@ function PrivacyPage() {
             {m.privacy_s2_li4_body()}
           </li>
         </ul>
+        <p>{m.privacy_s2_storage()}</p>
       </section>
 
       <section>
@@ -70,6 +71,7 @@ function PrivacyPage() {
             {m.privacy_s3_li2_suffix()}
           </li>
         </ul>
+        <p>{m.privacy_s3_optional()}</p>
       </section>
 
       <section>
@@ -78,6 +80,7 @@ function PrivacyPage() {
         <ul>
           <li>{m.privacy_s4_li1()}</li>
           <li>{m.privacy_s4_li2()}</li>
+          <li>{m.privacy_s4_training()}</li>
         </ul>
       </section>
 
@@ -89,6 +92,36 @@ function PrivacyPage() {
           <li>{m.privacy_s5_li2()}</li>
           <li>{m.privacy_s5_li3()}</li>
           <li>{m.privacy_s5_li4()}</li>
+          <li>{m.privacy_s5_moderation()}</li>
+        </ul>
+        <p>{m.privacy_s5_marketing()}</p>
+        <h3>{m.privacy_s5_references_title()}</h3>
+        <ul>
+          <li>
+            <a href="https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html">
+              {m.privacy_deepseek_policy()}
+            </a>
+          </li>
+          <li>
+            <a href="https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud201902141711_54837.html">
+              {m.privacy_aliyun_policy()}
+            </a>
+          </li>
+          <li>
+            <a href="https://www.cloudflare.com/privacypolicy/">
+              {m.privacy_cloudflare_policy()}
+            </a>
+          </li>
+          <li>
+            <a href="https://resend.com/legal/privacy-policy">
+              {m.privacy_resend_policy()}
+            </a>
+          </li>
+          <li>
+            <a href="https://resend.com/docs/dashboard/domains/regions">
+              {m.privacy_resend_regions()}
+            </a>
+          </li>
         </ul>
       </section>
 
@@ -96,10 +129,15 @@ function PrivacyPage() {
         <h2>{m.privacy_s6_title()}</h2>
         <p>
           {m.privacy_s6_p1_prefix()}
-          <code>{m.privacy_s6_p1_region()}</code>
+          {m.privacy_s6_p1_region()}
           {m.privacy_s6_p1_suffix()}
         </p>
         <p>{m.privacy_s6_p2()}</p>
+        <p>{m.privacy_s6_retention_ai()}</p>
+        <p>{m.privacy_s6_retention_logs()}</p>
+        <p>{m.privacy_s6_retention_support()}</p>
+        <p>{m.privacy_s6_retention_orders()}</p>
+        <p>{m.privacy_s6_incident()}</p>
       </section>
 
       <section>
@@ -109,6 +147,8 @@ function PrivacyPage() {
           <code>{m.privacy_s7_p1_email()}</code>
           {m.privacy_s7_p1_suffix()}
         </p>
+        <p>{m.privacy_s7_children()}</p>
+        <p>{m.privacy_s7_changes()}</p>
       </section>
     </LegalPage>
   );

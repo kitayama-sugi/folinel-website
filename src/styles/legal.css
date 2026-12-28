@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Legal Document Pages (/terms, /privacy, /refund)
+   Legal Document Pages (/terms, /privacy, /refund, /aup)
    ========================================================================== */
 
 .legal-back {
@@ -23,6 +23,8 @@
 .legal-tabs {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   padding: 4px;
   border-radius: 10px;
@@ -68,6 +70,7 @@
   color: var(--ink-secondary);
 }
 
+.legal-version,
 .legal-meta {
   margin: 12px 0 0;
   font-size: 13px;

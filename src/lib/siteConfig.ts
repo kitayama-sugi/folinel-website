@@ -9,8 +9,8 @@ export const COPYRIGHT_YEAR =
     : new Date().getUTCFullYear();
 
 // Build tools, the Worker and the browser share this module. No React/Paraglide runtime.
-export const SITE_ORIGIN = "https://lateron.app";
-export const APP_ORIGIN = "https://app.lateron.app";
+export const SITE_ORIGIN = "https://whispera.ink";
+export const APP_ORIGIN = "https://read.whispera.ink";
 
 // Action links may target a test deployment; canonical/structured data stay official.
 export function resolveAppOrigin(
@@ -106,6 +106,7 @@ export const PUBLIC_CANONICAL_ROUTES = [
   "/terms",
   "/privacy",
   "/refund",
+  "/aup",
 ] as const;
 export const DRAFT_LEGAL_ROUTES: readonly string[] = Object.entries(
   LEGAL_PUBLICATION,
