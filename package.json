@@ -6,6 +6,7 @@
     "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
     "dev": "vite",
     "build": "bun scripts/generate-site-assets.ts --prebuild && vite build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && bun scripts/generate-site-assets.ts --postbuild",
+    "build:preview": "WEBSITE_APP_ORIGIN=https://read.whispera.ink bun run build",
     "test": "bun run i18n:compile && bun test ./tests",
     "test:performance": "node scripts/check-performance.mjs && playwright test",
     "images:generate": "node scripts/generate-images.mjs",

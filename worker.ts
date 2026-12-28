@@ -16,6 +16,7 @@ import {
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   WEBSITE_API_ORIGIN?: string;
+  WEBSITE_PREVIEW?: string;
 }
 const publicApiPaths: ReadonlySet<string> = new Set(
   Object.values(PUBLIC_API_ENDPOINTS),
@@ -138,7 +139,7 @@ async function brandedNotFound(request: Request, env: Env, url: URL) {
   });
 }
 
-export default {
+const siteWorker = {
   async fetch(request: Request, env?: Env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -239,5 +240,40 @@ export default {
     } catch {
       return empty(503);
     }
+  },
+};
+
+export default {
+  async fetch(request: Request, env?: Env): Promise<Response> {
+    if (env?.WEBSITE_PREVIEW !== "true") return siteWorker.fetch(request, env);
+
+    // 只有部署配置可开启预览；不从访客的 Host、请求头或查询参数推断。
+    const { pathname } = new URL(request.url);
+    const readable = request.method === "GET" || request.method === "HEAD";
+    let response: Response;
+    if (readable && pathname === "/robots.txt") {
+      response = new Response(
+        request.method === "HEAD" ? null : "User-agent: *\nDisallow: /\n",
+        {
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
+    } else if (readable && pathname === "/sitemap.xml") {
+      response = empty(404);
+    } else {
+      response = await siteWorker.fetch(request, env);
+    }
+    // 包括错误、重定向与静态资源；沿用原状态、缓存和 API 权限边界。
+    const headers = new Headers(response.headers);
+    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   },
 };

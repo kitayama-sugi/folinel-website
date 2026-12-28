@@ -28,21 +28,32 @@ bun run og:generate
 
 ## Cloudflare Workers
 
-`wrangler.jsonc` 当前将 `whispera.ink` 绑定为自定义域名，内置构建命令为 `bun run build:release`。预览使用 `bun run build`；正式部署前完成质量 CI 和内容审核，再执行 `bunx wrangler deploy --dry-run`，验证成功后在具备相应域名权限的 Cloudflare 账号下执行 `bunx wrangler deploy`。两个 Wrangler 命令都会先执行内置发布构建。发布内容为完整的 `dist/client/`（包含已提交的双语言 OG PNG、本次生成的 `404.html`、robots、sitemap 与 hash 资源）和 `worker.ts`，无需运行 `dist/server`。不要只复制 Vite 的中间产物或跳过 postbuild。
+### whispera.ink 测试部署
+
+当前测试站使用独立的 `wrangler.preview.jsonc`，不修改默认正式发布门禁。它沿用现有 Worker 名称 `lateron-website`，绑定 `whispera.ink`，内置构建命令为 `bun run build:preview`：使用 `https://read.whispera.ink` 作为 Web 入口，并将公开 API 上游固定为 `https://api.whispera.ink`。两份配置是同一 Worker 的二选一发布方式，不代表同时创建两个 Worker。
 
 Cloudflare Workers Builds 从 Git 拉取部署时，选择包含本次修改的分支（当前开发分支为 `refactor/prelaunch-cleanup`），独立官网仓库的根目录使用 `/`，固定 Node.js 24 / Bun 1.4.4：
 
-| 控制台项目                    | 配置                                         |
-| ----------------------------- | -------------------------------------------- |
-| 构建命令                      | `bun install --frozen-lockfile`              |
-| 部署命令                      | `bunx wrangler deploy`                       |
-| 构建变量 `WEBSITE_APP_ORIGIN` | 当前测试环境使用 `https://read.whispera.ink` |
+| 控制台项目 | 配置                                                   |
+| ---------- | ------------------------------------------------------ |
+| 构建命令   | `bun install --frozen-lockfile`                        |
+| 部署命令   | `bunx wrangler deploy --config wrangler.preview.jsonc` |
 
-构建命令只确保锁定依赖安装；实际 `build:release` 由 Wrangler 执行一次，不必在控制台再次运行 `bun run build`。Cloudflare 不再需要 `playwright install` 或 Chromium 的系统依赖。仅修改本地文件不会更新 Git 自动部署，需要先提交并推送到控制台所选分支。
+构建命令只确保锁定依赖安装；实际预览构建由 Wrangler 执行一次，Web 入口已由 `build:preview` 固定，无需额外设置。Cloudflare 不需要 `playwright install` 或 Chromium 的系统依赖。仅修改本地文件不会更新 Git 自动部署，需要先提交并推送到控制台所选分支。
+
+预览配置显式设置 `WEBSITE_PREVIEW=true`：所有响应带 `X-Robots-Tag: noindex, nofollow, noarchive`，`robots.txt` 返回 `Disallow: /`，`sitemap.xml` 返回 404。法律文档仍显示草稿提示，不伪造审核状态，也不开放账号、同步或写 API。禁止索引只是爬虫指令，不是访问控制；测试站仍公开可访问，不应放入秘密信息。
+
+预览部署不执行正式内容审批检查；仍执行类型、静态 OG、sitemap/robots 一致性和 404 生成检查。本地可先运行 `bun run build:preview`，以及 `bunx wrangler deploy --config wrangler.preview.jsonc --dry-run` 验证打包。不要随后运行不带 `--config` 的部署命令覆盖测试配置。
+
+### 正式发布
+
+默认 `wrangler.jsonc` 和 `bun run build:release` 保持不变，仍执行 `check:release`。正式部署前必须完成质量 CI、真实内容审核，并核对正式域名；当前默认路由仍为 `whispera.ink`，不代表已经批准其作为正式官网。通过后先执行 `bunx wrangler deploy --dry-run`，再在具备相应域名权限的账号下执行 `bunx wrangler deploy`，两个命令都会先执行内置发布构建。
+
+两种模式都发布完整的 `dist/client/`（包含已提交的双语言 OG PNG、本次生成的 `404.html`、robots、sitemap 与 hash 资源）和 `worker.ts`，无需运行 `dist/server`。不要只复制 Vite 的中间产物或跳过 postbuild；预览 Worker 不向外提供构建产物中的正式 sitemap。
 
 Worker 仅转发 `GET /api/v1/releases/latest`、`GET /api/v1/pricing` 和 `GET /api/v1/site-notice`，默认上游为 `https://api.lateron.app`。可在 Wrangler 的 `vars.WEBSITE_API_ORIGIN` 设置不同的 HTTPS origin；它是 Worker 运行时变量，不是 Vite 的 `WEBSITE_API_PROXY` 或 `VITE_*` 浏览器变量。非法配置使 API 返回不缓存的 503，不回落到正式环境。访客不能通过 Host、查询参数、Cookie 或 Authorization 选择上游或携带登录态，上游重定向不跟随。其他 API 和已移出的页面返回 404；账号和同步由 Web 同源访问。
 
-当前商业方案未确认，定价页不展示价格、促销或购买按钮，也不发起定价查询。`src/lib/publication.ts` 中三份法律文档仍为草稿，双语言消息仍有待填写项，**正式发布检查会阻止部署**。不得为部署而伪造审批日期、运营主体、法律条款或修改 gate；先完成真实的内容审核。普通预览构建通过不代表可正式上线。
+当前商业方案未确认，定价页不展示价格、促销或购买按钮，也不发起定价查询。`src/lib/publication.ts` 中三份法律文档仍为草稿，双语言消息仍有待填写项，**正式发布检查会阻止正式部署，但不阻止上述测试预览**。不得为正式部署而伪造审批日期、运营主体、法律条款或修改 gate；先完成真实的内容审核。预览构建通过不代表可正式上线。
 
 上线域名集中在 `src/lib/siteConfig.ts` 的 `SITE_ORIGIN` / `APP_ORIGIN`，支持邮箱在 `src/lib/site.ts` 的 `SITE_CONFIG.supportEmail`。核对真实域名和邮箱后重新构建；robots 与 sitemap 由构建生成，不应手工维护另一份域名。
 
