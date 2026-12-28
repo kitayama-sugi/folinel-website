@@ -2,40 +2,36 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
-import { apiProxyOrigin } from "./scripts/dev-proxy.ts";
+import { defineConfig, type UserConfig } from "vite";
+import {
+  PUBLIC_API_PROXY_PATTERN,
+  publicApiProxy,
+} from "./scripts/dev-proxy.ts";
+import { PRERENDER_PAGES, resolveAppOrigin } from "./src/lib/siteConfig.ts";
 
-const apiTarget = process.env.WEBSITE_API_PROXY ?? "http://127.0.0.1:8098";
+const apiTarget = process.env.WEBSITE_API_PROXY ?? "http://127.0.0.1:8787";
+const prerenderConcurrency = Number(process.env.PRERENDER_CONCURRENCY ?? 1);
+if (!Number.isInteger(prerenderConcurrency) || prerenderConcurrency < 1) {
+  throw new Error("PRERENDER_CONCURRENCY must be a positive integer");
+}
 
-const LOCALES = ["zh", "en"] as const;
-const CANONICAL_ROUTES = [
-  "/",
-  "/download",
-  "/pricing",
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/account",
-  "/terms",
-  "/privacy",
-  "/refund",
-] as const;
-
-const PRERENDER_PAGES = [
-  ...CANONICAL_ROUTES.map((path) => ({ path })),
-  ...LOCALES.flatMap((locale) =>
-    CANONICAL_ROUTES.map((route) => ({
-      path: route === "/" ? `/${locale}` : `/${locale}${route}`,
-    })),
-  ),
-];
-
-export default defineConfig({
+export default defineConfig(({ command }): UserConfig => ({
+  define: {
+    __SITE_BUILD_YEAR__: JSON.stringify(new Date().getUTCFullYear()),
+    __SITE_APP_ORIGIN__: JSON.stringify(
+      resolveAppOrigin(
+        process.env.WEBSITE_APP_ORIGIN ??
+          (command === "serve" ? "http://localhost:3001" : undefined),
+        { allowLocalHttp: command === "serve" },
+      ),
+    ),
+  },
   plugins: [
     paraglideVitePlugin({
       project: "./project.inlang",
       outdir: "./src/paraglide",
-      outputStructure: "locale-modules",
+      outputStructure:
+        command === "build" ? "message-modules" : "locale-modules",
       emitTsDeclarations: true,
     }),
     tanstackStart({
@@ -44,7 +40,7 @@ export default defineConfig({
         enabled: true,
         autoStaticPathsDiscovery: false,
         crawlLinks: false,
-        concurrency: 4,
+        concurrency: prerenderConcurrency,
         failOnError: true,
       },
     }),
@@ -53,21 +49,9 @@ export default defineConfig({
   ],
   server: {
     port: 3000,
+    strictPort: true,
     proxy: {
-      "/api": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure(proxy) {
-          proxy.on("proxyReq", (proxyRequest, request) => {
-            const origin = apiProxyOrigin(
-              request.headers.origin,
-              request.headers.host,
-              apiTarget,
-            );
-            if (origin) proxyRequest.setHeader("Origin", origin);
-          });
-        },
-      },
+      [PUBLIC_API_PROXY_PATTERN]: publicApiProxy(apiTarget),
     },
   },
-});
+}));

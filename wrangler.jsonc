@@ -1,0 +1,14 @@
+{
+  "name": "lateron-website",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-01",
+  "routes": [{ "pattern": "whispera.ink", "custom_domain": true }],
+  "build": { "command": "bun run build:release" },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true,
+  },
+}

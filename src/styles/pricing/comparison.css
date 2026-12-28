@@ -1,0 +1,45 @@
+.pricing-compare {
+  padding-bottom: 64px;
+}
+.compare-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.compare-table caption {
+  text-align: left;
+  padding: 20px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.compare-table th,
+.compare-table td {
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.compare-table thead {
+  background: var(--surface);
+}
+.compare-table th {
+  font-weight: 600;
+  color: var(--ink);
+}
+.compare-table td {
+  color: var(--ink-secondary);
+}
+@media (max-width: 480px) {
+  .compare-table th,
+  .compare-table td {
+    padding: 12px;
+  }
+}

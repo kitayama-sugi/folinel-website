@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": [
+    "src/paraglide/**",
+    "src/routeTree.gen.ts",
+    "dist/**",
+    "node_modules/**",
+    ".pi/**"
+  ]
+}

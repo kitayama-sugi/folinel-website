@@ -5,11 +5,21 @@
   "scripts": {
     "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
     "dev": "vite",
-    "build": "vite build && tsc --noEmit",
-    "test": "bun run i18n:compile && bun test",
+    "build": "bun scripts/generate-site-assets.ts --prebuild && vite build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && bun scripts/generate-site-assets.ts --postbuild && node scripts/check-seo.mjs",
+    "test": "bun run i18n:compile && bun test ./tests",
+    "test:performance": "node scripts/check-performance.mjs && playwright test",
+    "images:generate": "node scripts/generate-images.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "format": "prettier --write src tests vite.config.ts project.inlang/paraglide.config.ts",
-    "typecheck": "bun run i18n:compile && tsc --noEmit"
+    "format": "prettier --write . --ignore-unknown",
+    "format:check": "prettier --check . --ignore-unknown",
+    "lint": "oxlint --threads=1 --deny-warnings src tests e2e scripts project.inlang *.ts",
+    "typecheck": "bun run i18n:compile && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test:e2e": "playwright test",
+    "check:bundle": "node scripts/check-performance.mjs",
+    "check:seo": "node scripts/check-seo.mjs",
+    "check:release": "bun scripts/check-release.ts",
+    "build:release": "bun run build && bun run check:release",
+    "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:bundle && bun run check:seo && bun run test:e2e"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
@@ -20,14 +30,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@inlang/paraglide-js": "^3.5.1",
     "@inlang/plugin-message-format": "^4.6.4",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.99.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",

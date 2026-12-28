@@ -1,0 +1,3 @@
+/* Ordered pricing responsibilities; layers are assigned by the page entry. */
+@import "./pricing/plans.css";
+@import "./pricing/comparison.css";

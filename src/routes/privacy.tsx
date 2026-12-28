@@ -1,16 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import { buildSocialMeta } from "../lib/site";
+import { LEGAL_PUBLICATION } from "../lib/publication";
 import * as m from "../paraglide/messages.js";
+import pageStyles from "../styles/pages/legal.css?url";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
-    meta: [
-      { title: m.privacy_meta_title() },
-      {
-        name: "description",
-        content: m.privacy_meta_description(),
-      },
-    ],
+    links: [{ rel: "stylesheet", href: pageStyles }],
+    meta: buildSocialMeta({
+      title: m.privacy_meta_title(),
+      description: m.privacy_meta_description(),
+      pathname: "/privacy",
+      noIndex: LEGAL_PUBLICATION.privacy.status !== "approved",
+    }),
   }),
   component: PrivacyPage,
 });
@@ -19,7 +22,6 @@ function PrivacyPage() {
   return (
     <LegalPage
       title={m.privacy_title()}
-      updatedAt={m.legal_updated_date()}
       summary={m.privacy_summary()}
       active="privacy"
     >

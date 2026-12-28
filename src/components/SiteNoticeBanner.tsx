@@ -1,7 +1,12 @@
 import { ArrowUpRight, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { isExternalActionUrl, useSiteNotice } from "../lib/slots";
+import { useState } from "react";
+import { isExternalActionUrl } from "../lib/actionUrls";
+import { useSiteNotice } from "../features/notice/queries";
 import * as m from "../paraglide/messages.js";
+
+export function SiteNotice() {
+  return <SiteNoticeBanner />;
+}
 
 const DISMISSED_STORAGE_KEY = "lateron_dismissed_notice_id";
 
@@ -24,12 +29,9 @@ function writeDismissedNoticeId(id: string) {
 }
 
 export function SiteNoticeBanner() {
-  const notice = useSiteNotice();
-  const [dismissedId, setDismissedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setDismissedId(readDismissedNoticeId());
-  }, []);
+  const { activeNotice: notice } = useSiteNotice();
+  // The notice is only mounted inside ClientOnly when its endpoint is enabled.
+  const [dismissedId, setDismissedId] = useState(readDismissedNoticeId);
 
   if (!notice) return null;
   if (notice.dismissible && dismissedId === notice.id) return null;
@@ -44,10 +46,10 @@ export function SiteNoticeBanner() {
   };
 
   return (
-    <div
+    <section
       className={`site-notice-bar site-notice-${notice.tone}`}
-      role="region"
       aria-label={m.site_notice_aria()}
+      aria-live="polite"
     >
       <div className="site-notice-inner">
         <div className="site-notice-copy">
@@ -79,6 +81,6 @@ export function SiteNoticeBanner() {
           </button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

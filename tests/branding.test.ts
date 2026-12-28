@@ -20,10 +20,7 @@ test("website titles, docs, scripts, messages, and interface copy consistently u
       "site_title_default",
       "download_meta_title",
       "pricing_meta_title",
-      "login_meta_title",
-      "register_meta_title",
-      "forgot_meta_title",
-      "account_meta_title",
+      "support_meta_title",
       "terms_meta_title",
       "privacy_meta_title",
       "refund_meta_title",
@@ -35,30 +32,38 @@ test("website titles, docs, scripts, messages, and interface copy consistently u
   const brandLogo = await Bun.file(
     new URL("src/components/BrandLogo.tsx", root),
   ).text();
-  expect(brandLogo).toContain("/images/lateron-logo.png");
-  expect(brandLogo).toContain("/images/lateron-logo-white.png");
+  expect(brandLogo).toContain("/images/lateron-logo.webp");
+  expect(brandLogo).toContain("/images/lateron-logo-white.webp");
   expect(brandLogo).toContain('alt="Lateron"');
   expect(
-    await Bun.file(new URL("public/images/lateron-logo.png", root)).exists(),
+    await Bun.file(new URL("public/images/lateron-logo.webp", root)).exists(),
   ).toBe(true);
   expect(
     await Bun.file(
-      new URL("public/images/lateron-logo-white.png", root),
+      new URL("public/images/lateron-logo-white.webp", root),
     ).exists(),
   ).toBe(true);
+  const header = await Bun.file(
+    new URL("src/components/layout/SiteHeader.tsx", root),
+  ).text();
+  for (const component of ["BrandLogo", "ThemeToggle", "LanguageSwitcher"])
+    expect(header).toContain(component);
+  const layout = await Bun.file(
+    new URL("src/components/layout/SiteLayout.tsx", root),
+  ).text();
+  expect(layout).toContain("SiteHeader");
+  expect(layout).toContain("SiteFooter");
 
   for (const file of [
     "src/routes/index.tsx",
     "src/routes/download.tsx",
     "src/routes/pricing.tsx",
-    "src/routes/account.tsx",
-    "src/features/auth/AuthShell.tsx",
+    "src/routes/support.tsx",
+    "src/components/NotFoundPage.tsx",
     "src/features/legal/LegalPage.tsx",
   ]) {
     const source = await Bun.file(new URL(file, root)).text();
-    expect(source).toContain("BrandLogo");
-    expect(source).toContain("ThemeToggle");
-    expect(source).toContain("LanguageSwitcher");
+    expect(source).toContain("SiteLayout");
     expect(source).not.toContain("/images/lateron-mark.svg");
   }
 

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import * as m from "../paraglide/messages.js";
+import { ThemedImage } from "./ThemedImage";
 
 interface BrandLogoProps {
   size?: "nav" | "footer";
@@ -11,20 +12,13 @@ export function BrandLogo({ size = "nav" }: BrandLogoProps) {
 
   return (
     <Link to="/" className={className} aria-label={m.brand_home_aria()}>
-      <img
-        src="/images/lateron-logo.png"
+      <ThemedImage
+        light="/images/lateron-logo.webp"
+        dark="/images/lateron-logo-white.webp"
         alt="Lateron"
-        className="brand-logo brand-logo-light"
-        width={1300}
-        height={480}
-      />
-      <img
-        src="/images/lateron-logo-white.png"
-        alt=""
-        aria-hidden="true"
-        className="brand-logo brand-logo-dark"
-        width={1300}
-        height={480}
+        className="brand-logo"
+        width={260}
+        height={96}
       />
     </Link>
   );

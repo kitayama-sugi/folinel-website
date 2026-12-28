@@ -1,16 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
+import { buildSocialMeta } from "../lib/site";
+import { LEGAL_PUBLICATION } from "../lib/publication";
 import * as m from "../paraglide/messages.js";
+import pageStyles from "../styles/pages/legal.css?url";
 
 export const Route = createFileRoute("/refund")({
   head: () => ({
-    meta: [
-      { title: m.refund_meta_title() },
-      {
-        name: "description",
-        content: m.refund_meta_description(),
-      },
-    ],
+    links: [{ rel: "stylesheet", href: pageStyles }],
+    meta: buildSocialMeta({
+      title: m.refund_meta_title(),
+      description: m.refund_meta_description(),
+      pathname: "/refund",
+      noIndex: LEGAL_PUBLICATION.refund.status !== "approved",
+    }),
   }),
   component: RefundPage,
 });
@@ -19,7 +22,6 @@ function RefundPage() {
   return (
     <LegalPage
       title={m.refund_title()}
-      updatedAt={m.legal_updated_date()}
       summary={m.refund_summary()}
       active="refund"
     >

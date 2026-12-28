@@ -1,0 +1,31 @@
+/* ==========================================================================
+   Shared Layout & Navigation
+   ========================================================================== */
+
+.home-page,
+.legal-shell,
+.pricing-shell,
+.download-shell,
+.support-shell,
+.notfound-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  overflow-x: clip;
+}
+
+.home-main {
+  flex: 1;
+}
+
+.container {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.container-showcase {
+  max-width: 1120px;
+}
