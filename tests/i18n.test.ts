@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  buildLocalizedDestination,
   getAlternateLinks,
   getHtmlLang,
-  hasLocalePrefix,
   LOCALE_REDIRECT_SCRIPT,
-  resolvePreferredLocale,
   rewriteInputUrl,
   rewriteOutputUrl,
 } from "../src/lib/i18n";
@@ -20,7 +17,7 @@ const originalNavigator = Object.getOwnPropertyDescriptor(
   "navigator",
 );
 
-afterEach(() => {
+function restoreBrowserGlobals() {
   if (originalWindow) {
     Object.defineProperty(globalThis, "window", originalWindow);
   } else {
@@ -31,7 +28,9 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(globalThis, "navigator");
   }
-});
+}
+
+afterEach(restoreBrowserGlobals);
 
 function runRedirectScript({
   pathname,
@@ -45,7 +44,7 @@ function runRedirectScript({
   hash?: string;
   stored?: string | null;
   languages?: string[];
-}) {
+}): string | null {
   let redirectedTo: string | null = null;
   Object.defineProperty(globalThis, "window", {
     configurable: true,
@@ -73,8 +72,12 @@ function runRedirectScript({
     },
   });
 
-  new Function(LOCALE_REDIRECT_SCRIPT)();
-  return redirectedTo;
+  try {
+    new Function(LOCALE_REDIRECT_SCRIPT)();
+    return redirectedTo;
+  } finally {
+    restoreBrowserGlobals();
+  }
 }
 
 describe("Paraglide i18n routing and catalogs", () => {
@@ -150,17 +153,24 @@ describe("Paraglide i18n routing and catalogs", () => {
     ).toBe("/en/pricing");
 
     expect(
-      buildLocalizedDestination("/zh/pricing?plan=pro#ai-packs", "en"),
-    ).toBe("/en/pricing?plan=pro#ai-packs");
-    expect(buildLocalizedDestination("/en", "zh")).toBe("/zh");
+      rewriteOutputUrl(
+        new URL("https://lateron.app/zh/pricing?plan=pro#ai-packs"),
+        "en",
+      ).href,
+    ).toBe("https://lateron.app/en/pricing?plan=pro#ai-packs");
+    expect(
+      rewriteOutputUrl(new URL("https://lateron.app/en"), "zh").pathname,
+    ).toBe("/zh");
   });
 
   test("alternate links and html lang resolve for both root and nested routes", () => {
     expect(getHtmlLang("zh")).toBe("zh-CN");
     expect(getHtmlLang("en")).toBe("en");
-    expect(hasLocalePrefix("/zh/pricing")).toBe(true);
-    expect(hasLocalePrefix("/en")).toBe(true);
-    expect(hasLocalePrefix("/pricing")).toBe(false);
+    expect(runRedirectScript({ pathname: "/zh/pricing" })).toBeNull();
+    expect(runRedirectScript({ pathname: "/en" })).toBeNull();
+    expect(
+      runRedirectScript({ pathname: "/pricing", languages: ["en-US"] }),
+    ).toBe("/en/pricing");
 
     expect(getAlternateLinks("/pricing")).toEqual([
       { rel: "alternate", hrefLang: "zh-CN", href: "/zh/pricing" },
@@ -175,10 +185,18 @@ describe("Paraglide i18n routing and catalogs", () => {
   });
 
   test("preferred locale detection prioritizes saved choice, then browser language, then baseLocale", () => {
-    expect(resolvePreferredLocale("en", ["zh-CN"])).toBe("en");
-    expect(resolvePreferredLocale(null, ["en-US", "zh-CN"])).toBe("en");
-    expect(resolvePreferredLocale(null, ["fr-FR", "zh-TW"])).toBe("zh");
-    expect(resolvePreferredLocale(null, ["fr-FR"])).toBe("zh");
+    expect(
+      runRedirectScript({ pathname: "/", stored: "en", languages: ["zh-CN"] }),
+    ).toBe("/en");
+    expect(
+      runRedirectScript({ pathname: "/", languages: ["en-US", "zh-CN"] }),
+    ).toBe("/en");
+    expect(
+      runRedirectScript({ pathname: "/", languages: ["fr-FR", "zh-TW"] }),
+    ).toBe("/zh");
+    expect(runRedirectScript({ pathname: "/", languages: ["fr-FR"] })).toBe(
+      "/zh",
+    );
   });
 
   test("bootstrap redirect script redirects unprefixed paths and preserves already-prefixed paths", () => {
@@ -216,17 +234,11 @@ describe("Paraglide i18n routing and catalogs", () => {
   });
 
   test("compiled Paraglide message functions return localized Chinese and English strings", () => {
-    expect(m.home_hero_title_line1({}, { locale: "zh" })).toBe(
+    expect(String(m.home_hero_title_line1({}, { locale: "zh" }))).toBe(
       "把散落各处的内容",
     );
-    expect(m.home_hero_title_line1({}, { locale: "en" })).toBe(
+    expect(String(m.home_hero_title_line1({}, { locale: "en" }))).toBe(
       "Gather scattered finds",
-    );
-    expect(m.auth_retry_in({ seconds: 42 }, { locale: "zh" })).toBe(
-      "42 秒后重试",
-    );
-    expect(m.auth_retry_in({ seconds: 42 }, { locale: "en" })).toBe(
-      "Retry in 42s",
     );
   });
 });

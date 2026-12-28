@@ -1,0 +1,20 @@
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+.brand-mark .brand-logo {
+  display: block;
+  height: 44px;
+  width: auto;
+  max-width: 100%;
+  margin-left: -4px;
+  object-fit: contain;
+}
+
+.brand-mark-sm .brand-logo {
+  height: 36px;
+  margin-left: -3px;
+}

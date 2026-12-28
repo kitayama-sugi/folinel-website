@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useHydrated } from "../lib/useHydrated";
 import {
   cycleThemePreference,
   nextThemePreference,
@@ -16,11 +16,7 @@ function themeLabel(mode: ThemePreference): string {
 
 export function ThemeToggle() {
   const preference = useThemePreference();
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setHydrated(true);
-  }, []);
+  const hydrated = useHydrated();
 
   const current: ThemePreference = hydrated ? preference : "system";
   const next = nextThemePreference(current);

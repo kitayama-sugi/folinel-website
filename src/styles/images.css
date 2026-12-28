@@ -1,0 +1,35 @@
+/* A single computed background avoids downloading both theme variants. */
+.themed-image {
+  display: block;
+  width: 100%;
+  background-image: var(--image-light);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme="dark"] .themed-image {
+  background-image: var(--image-dark);
+}
+
+/* Also works without JavaScript; an explicit theme always wins. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .themed-image {
+    background-image: var(--image-dark);
+  }
+}
+
+@media (max-width: 720px) {
+  .themed-image {
+    background-image: var(--image-light-small);
+  }
+  :root[data-theme="dark"] .themed-image {
+    background-image: var(--image-dark-small);
+  }
+}
+
+@media (max-width: 720px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .themed-image {
+    background-image: var(--image-dark-small);
+  }
+}

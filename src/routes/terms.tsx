@@ -1,14 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "../features/legal/LegalPage";
 import { buildSocialMeta } from "../lib/site";
+import { LEGAL_PUBLICATION } from "../lib/publication";
 import * as m from "../paraglide/messages.js";
+import pageStyles from "../styles/pages/legal.css?url";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
+    links: [{ rel: "stylesheet", href: pageStyles }],
     meta: buildSocialMeta({
       title: m.terms_meta_title(),
       description: m.terms_meta_description(),
       pathname: "/terms",
+      noIndex: LEGAL_PUBLICATION.terms.status !== "approved",
     }),
   }),
   component: TermsPage,
@@ -18,7 +22,6 @@ function TermsPage() {
   return (
     <LegalPage
       title={m.terms_title()}
-      updatedAt={m.legal_updated_date()}
       summary={m.terms_summary()}
       active="terms"
     >

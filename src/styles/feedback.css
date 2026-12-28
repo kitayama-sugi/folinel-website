@@ -1,0 +1,15 @@
+.copy-control {
+  display: inline-flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.copy-feedback {
+  display: block;
+  flex-basis: 100%;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}

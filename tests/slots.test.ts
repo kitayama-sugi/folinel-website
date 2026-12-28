@@ -1,17 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  DEFAULT_RELEASE_MANIFEST,
-  SITE_SLOTS,
-  fetchPricingCatalog,
-  fetchReleaseManifest,
-  fetchSiteNotice,
-  isExternalActionUrl,
-  isSiteNoticeActive,
-  normalizePricingCatalog,
-  normalizeReleaseManifest,
-  normalizeSiteNotice,
-  sanitizeActionUrl,
-} from "../src/lib/slots";
+import { SITE_SLOTS } from "../src/lib/slots";
+import { DEFAULT_RELEASE_MANIFEST } from "../src/features/download/model";
+import { normalizeReleaseManifest } from "../src/features/download/normalize";
+import { fetchReleaseManifest } from "../src/features/download/api";
+import { normalizePricingCatalog } from "../src/features/pricing/normalize";
+import { fetchPricingCatalog } from "../src/features/pricing/api";
+import { isSiteNoticeActive } from "../src/features/notice/model";
+import { normalizeSiteNotice } from "../src/features/notice/normalize";
+import { fetchSiteNotice } from "../src/features/notice/api";
+import { isExternalActionUrl, sanitizeActionUrl } from "../src/lib/actionUrls";
 import { PLATFORM_ICONS } from "../src/components/platformIcons";
 
 const originalFetch = globalThis.fetch;
@@ -69,7 +66,7 @@ describe("content & API slots", () => {
         "macos-arm64": {
           url: "https://cdn.lateron.app/Lateron-1.2.0-arm64.dmg",
           fileName: "Lateron-1.2.0-arm64.dmg",
-          size: "42 MB",
+          sizeLabel: "42 MB",
           sha256: undefined,
         },
       },
@@ -106,13 +103,11 @@ describe("content & API slots", () => {
         price: "¥68",
         originalPrice: null,
         earlyBirdActive: false,
-        checkoutUrl: "https://pay.lateron.app/pro",
       },
       packs: {
         medium: {
           price: "¥20",
           points: "500 点",
-          checkoutUrl: "/checkout/medium",
           featured: true,
         },
       },
@@ -154,12 +149,13 @@ describe("content & API slots", () => {
     );
 
     const pricing = await fetchPricingCatalog(SITE_SLOTS.endpoints.pricing);
-    expect(pricing.pro?.checkoutUrl).toBe("/checkout/pro");
+    expect(pricing.pro?.price).toBe("¥48");
+    expect(pricing.pro).not.toHaveProperty("checkoutUrl");
     expect(requests).toEqual(["/api/v1/releases/latest", "/api/v1/pricing"]);
   });
 
   test("normalizes site notice payloads, validates time window, and blocks unsafe URLs", async () => {
-    expect(SITE_SLOTS.endpoints.notice).toBeNull();
+    expect(SITE_SLOTS.endpoints.notice).toBe("/api/v1/site-notice");
     expect(normalizeSiteNotice(null)).toBeNull();
     expect(normalizeSiteNotice({ data: null })).toBeNull();
     expect(
@@ -224,7 +220,7 @@ describe("content & API slots", () => {
       input: string | URL | Request,
       init?: RequestInit,
     ) => {
-      expect(String(input)).toBe("/api/v1/site/notice");
+      expect(String(input)).toBe("/api/v1/site-notice");
       expect(init?.method).toBe("GET");
       expect(init?.credentials).toBe("omit");
       expect(new Headers(init?.headers).has("authorization")).toBe(false);
@@ -238,7 +234,7 @@ describe("content & API slots", () => {
       });
     }) as typeof fetch;
 
-    const fetched = await fetchSiteNotice("/api/v1/site/notice");
+    const fetched = await fetchSiteNotice(SITE_SLOTS.endpoints.notice!);
     expect(fetched).toEqual({
       id: "n-1",
       badge: undefined,

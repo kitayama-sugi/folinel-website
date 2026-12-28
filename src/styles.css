@@ -1,41 +1,17 @@
-@import "tailwindcss" source("./");
+@import "./styles/layers.css";
+@import "tailwindcss" source(none);
+/* 只从实际 UI 提取 utility，配置、生成路由和翻译文件不参与扫描。 */
+@source "./components";
+@source "./features";
+@source "./routes";
+@import "./styles/base.css" layer(site-base);
+@import "./styles/images.css" layer(site-base);
+@import "./styles/navigation.css" layer(site-base);
+@import "./styles/buttons.css" layer(site-base);
+@import "./styles/shared.css" layer(site-base);
+@import "./styles/footer.css" layer(site-base);
+@import "./styles/not-found.css" layer(site-base);
+@import "./styles/responsive.css" layer(site-responsive);
+@import "./styles/accessibility.css" layer(site-responsive);
 
-/* Preserve the cascade: shared and responsive overrides depend on import order. */
-@import "./styles/base.css";
-
-@import "./styles/library/sidebar.css";
-@import "./styles/library/header.css";
-@import "./styles/library/articles.css";
-@import "./styles/library/states.css";
-
-@import "./styles/reader/toolbar.css";
-@import "./styles/reader/content.css";
-@import "./styles/reader/media.css";
-@import "./styles/reader/panel.css";
-@import "./styles/reader/selection.css";
-
-@import "./styles/reader/ai-workspace.css";
-@import "./styles/reader/ai-messages.css";
-@import "./styles/library/ai-preferences.css";
-@import "./styles/reader/ai-responsive.css";
-
-@import "./styles/library/dialogs.css";
-@import "./styles/library/responsive.css";
-
-@import "./styles/navigation.css";
-
-@import "./styles/home/hero.css";
-@import "./styles/home/preview.css";
-@import "./styles/home/features.css";
-@import "./styles/home/sources-footer.css";
-
-@import "./styles/legal.css";
-@import "./styles/auth.css";
-@import "./styles/account.css";
-@import "./styles/pricing.css";
-@import "./styles/download.css";
-@import "./styles/support.css";
-@import "./styles/not-found.css";
-
-@import "./styles/responsive.css";
-@import "./styles/overrides.css";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

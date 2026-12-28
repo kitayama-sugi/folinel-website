@@ -1,76 +1,55 @@
 import {
-  baseLocale,
   deLocalizeUrl,
-  extractLocaleFromUrl,
   getLocale,
-  isLocale,
-  localStorageKey,
-  locales,
   localizeHref,
   localizeUrl,
   setLocale,
-  toLocale,
   type Locale,
 } from "../paraglide/runtime.js";
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE_MAX_AGE,
+  LOCALE_COOKIE_NAME,
+  LOCALE_METADATA,
+  LOCALE_STORAGE_KEY,
+  PUBLIC_CANONICAL_ROUTES,
+  SITE_LOCALES,
+  isSiteLocale,
+} from "./siteConfig";
 
 export type { Locale };
-export { baseLocale, getLocale, isLocale, locales, localizeHref, toLocale };
+export { getLocale, localizeHref };
+export const locales = SITE_LOCALES;
 
 export interface LocaleOption {
   code: Locale;
   shortLabel: string;
   nativeLabel: string;
   htmlLang: string;
-  intlLocale: string;
 }
-
-const LOCALE_META: Record<Locale, Omit<LocaleOption, "code">> = {
-  zh: {
-    shortLabel: "中文",
-    nativeLabel: "简体中文",
-    htmlLang: "zh-CN",
-    intlLocale: "zh-CN",
-  },
-  en: {
-    shortLabel: "EN",
-    nativeLabel: "English",
-    htmlLang: "en",
-    intlLocale: "en-US",
-  },
-};
-
 export const LOCALE_OPTIONS: readonly LocaleOption[] = locales.map((code) => ({
   code,
-  ...LOCALE_META[code],
+  ...LOCALE_METADATA[code],
 }));
-
 export function getLocaleOption(locale: Locale = getLocale()): LocaleOption {
   return (
-    LOCALE_OPTIONS.find((item) => item.code === locale) ?? LOCALE_OPTIONS[0]
+    LOCALE_OPTIONS.find((item) => item.code === locale) ??
+    LOCALE_OPTIONS.find((item) => item.code === DEFAULT_LOCALE)!
   );
 }
-
 export function getHtmlLang(locale: Locale = getLocale()): string {
   return getLocaleOption(locale).htmlLang;
 }
-
-export function getIntlLocale(locale: Locale = getLocale()): string {
-  return getLocaleOption(locale).intlLocale;
-}
-
 export function rewriteInputUrl(url: URL): URL {
   return deLocalizeUrl(url);
 }
-
 export function rewriteOutputUrl(url: URL, locale: Locale = getLocale()): URL {
   return localizeUrl(url, { locale });
 }
-
 export function getAlternateLinks(pathname: string) {
   const canonicalPath = deLocalizeUrl(
     new URL(pathname || "/", "https://lateron.invalid"),
   ).pathname;
-
   return [
     ...locales.map((locale) => ({
       rel: "alternate" as const,
@@ -80,56 +59,44 @@ export function getAlternateLinks(pathname: string) {
     {
       rel: "alternate" as const,
       hrefLang: "x-default",
-      href: localizeHref(canonicalPath, { locale: baseLocale }),
+      href: localizeHref(canonicalPath, { locale: DEFAULT_LOCALE }),
     },
   ];
 }
 
-export function resolvePreferredLocale(
-  stored: unknown,
-  navigatorLanguages?: readonly string[],
-): Locale {
-  const fromStorage = toLocale(stored);
-  if (fromStorage) return fromStorage;
-
-  if (navigatorLanguages) {
-    for (const raw of navigatorLanguages) {
-      const exact = toLocale(raw);
-      if (exact) return exact;
-      const base = raw.split("-")[0];
-      const matched = toLocale(base);
-      if (matched) return matched;
-    }
+export function saveLocalePreference(locale: Locale): void {
+  if (!isSiteLocale(locale) || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  } catch {
+    /* Storage may be disabled. */
   }
-
-  return baseLocale;
+  try {
+    document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
+  } catch {
+    /* Cookies may be disabled; the migration shell still uses localStorage. */
+  }
 }
-
-export function hasLocalePrefix(pathname: string): boolean {
-  return (
-    extractLocaleFromUrl(
-      new URL(pathname || "/", "https://lateron.invalid"),
-    ) !== undefined
-  );
-}
-
-export function buildLocalizedDestination(
-  href: string,
-  targetLocale: Locale,
-): string {
-  const current = new URL(href, "https://lateron.invalid");
-  const localized = localizeUrl(current, { locale: targetLocale });
-  return `${localized.pathname}${localized.search}${localized.hash}`;
-}
-
 export function switchLocale(targetLocale: Locale): void {
+  saveLocalePreference(targetLocale);
   if (targetLocale === getLocale()) return;
   void setLocale(targetLocale);
 }
 
 /**
- * Synchronous bootstrap snippet injected into <head>.
- * When a user lands on an unprefixed static path (e.g. `/` or `/status`),
- * redirects immediately to their saved or browser-preferred `/<locale>/...` URL.
+ * No-cookie requests deliberately retain the static migration shell: the edge cannot
+ * read legacy localStorage. Explicit locale URLs never redirect or overwrite that
+ * legacy value. Successful migration synchronizes a host-only preference cookie.
  */
-export const LOCALE_REDIRECT_SCRIPT = `(function(){try{var p=window.location.pathname||"/";var segs=p.split("/").filter(Boolean);var supported=${JSON.stringify(locales)};var first=segs[0]?segs[0].toLowerCase():"";if(supported.indexOf(first)!==-1)return;var pick=null;try{var saved=window.localStorage.getItem(${JSON.stringify(localStorageKey)});if(saved&&supported.indexOf(saved.toLowerCase())!==-1)pick=saved.toLowerCase();}catch(e){}if(!pick&&typeof navigator!=="undefined"){var langs=Array.isArray(navigator.languages)&&navigator.languages.length?navigator.languages:(navigator.language?[navigator.language]:[]);for(var i=0;i<langs.length;i++){var raw=String(langs[i]||"").toLowerCase();if(supported.indexOf(raw)!==-1){pick=raw;break;}var base=raw.split("-")[0];if(supported.indexOf(base)!==-1){pick=base;break;}}}if(!pick)pick=${JSON.stringify(baseLocale)};var clean=p.replace(/^\\/+|\\/+$/g,"");var next="/"+pick+(clean?"/"+clean:"")+window.location.search+window.location.hash;if(next!==p+window.location.search+window.location.hash){window.location.replace(next);}}catch(e){}})();`;
+export const LOCALE_REDIRECT_SCRIPT = `(function(){try{
+var p=window.location.pathname||"/",supported=${JSON.stringify(SITE_LOCALES)},key=${JSON.stringify(LOCALE_STORAGE_KEY)},cookieName=${JSON.stringify(LOCALE_COOKIE_NAME)};
+function valid(v){return typeof v==="string"&&supported.indexOf(v)!==-1;}
+function cookie(v){try{document.cookie=cookieName+"="+v+"; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax"+(window.location.protocol==="https:"?"; Secure":"");}catch(e){}}
+var saved=null;try{var s=window.localStorage.getItem(key);if(s&&valid(s.toLowerCase()))saved=s.toLowerCase();}catch(e){}
+var first=p.split("/")[1];if(valid(first)){if(saved)cookie(saved);return;}
+var clean=p.replace(/\\/+$/,"")||"/";if(${JSON.stringify(PUBLIC_CANONICAL_ROUTES)}.indexOf(clean)===-1)return;
+var pick=saved;try{var cookies=document.cookie.split(";").map(function(v){return v.trim();}).filter(function(v){return v.indexOf(cookieName+"=")===0;});var c=cookies.length===1?cookies[0].slice(cookieName.length+1):null;if(!pick&&valid(c))pick=c;}catch(e){}
+if(!pick&&typeof navigator!=="undefined"){var langs=Array.isArray(navigator.languages)&&navigator.languages.length?navigator.languages:(navigator.language?[navigator.language]:[]);for(var i=0;i<langs.length;i++){var raw=String(langs[i]||"").toLowerCase();var base=raw.split("-")[0];if(valid(raw)||valid(base)){pick=valid(raw)?raw:base;break;}}}
+if(!pick)pick=${JSON.stringify(DEFAULT_LOCALE)};try{window.localStorage.setItem(key,pick);}catch(e){}cookie(pick);
+var next="/"+pick+(clean==="/"?"":clean)+window.location.search+window.location.hash;if(next!==p+window.location.search+window.location.hash)window.location.replace(next);
+}catch(e){}})();`;

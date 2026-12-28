@@ -1,45 +1,54 @@
 import { getHtmlLang, getLocale, localizeHref, type Locale } from "./i18n";
+import {
+  APP_ACTION_ORIGIN,
+  DEFAULT_LOCALE,
+  LOCALE_METADATA,
+  SITE_LOCALES,
+  SITE_ORIGIN,
+  localizedPath,
+  ogImagePath,
+} from "./siteConfig";
+export { PUBLIC_CANONICAL_ROUTES } from "./siteConfig";
 
 /**
  * Centralized site-level metadata and contact configuration.
  *
- * Update `SITE_ORIGIN` and `SUPPORT_EMAIL` before production launch so
- * OpenGraph tags, canonical URLs, `robots.txt`, `sitemap.xml`, and mailto links
- * point to your live domain and mailbox.
+ * Origin/locales/routes live in the runtime-free siteConfig module. Confirm the
+ * support mailbox separately before production launch.
  */
 export const SITE_CONFIG = {
   name: "Lateron",
-  origin: "https://lateron.app",
+  origin: SITE_ORIGIN,
+  appOrigin: APP_ACTION_ORIGIN,
   supportEmail: "support@lateron.app",
-  ogImagePath: "/images/og-cover.png",
+  ogImagePath,
   ogImageWidth: 1200,
   ogImageHeight: 630,
 } as const;
 
-export const PUBLIC_CANONICAL_ROUTES = [
-  "/",
-  "/download",
-  "/pricing",
-  "/support",
-  "/terms",
-  "/privacy",
-  "/refund",
-] as const;
+export function getAppUrl(
+  path: "/" | "/login" | "/register" | "/account" | "/checkout",
+  locale = getLocale(),
+) {
+  return new URL(localizeHref(path, { locale }), SITE_CONFIG.appOrigin).href;
+}
 
 export function toAbsoluteSiteUrl(path: string): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
+  if (normalized.startsWith("//") || normalized.includes("\\"))
+    throw new Error("Expected an internal site path");
   return new URL(normalized, SITE_CONFIG.origin).href;
 }
 
 export function getOgLocale(locale: Locale = getLocale()): string {
-  return locale === "zh" ? "zh_CN" : "en_US";
+  return LOCALE_METADATA[locale].ogLocale;
 }
 
 export function getCanonicalUrl(
   pathname: string,
   locale: Locale = getLocale(),
 ): string {
-  const localized = localizeHref(pathname || "/", { locale });
+  const localized = localizedPath((pathname || "/").split(/[?#]/)[0], locale);
   return toAbsoluteSiteUrl(localized);
 }
 
@@ -57,7 +66,7 @@ export function buildSocialMeta({
   noIndex?: boolean;
 }) {
   const url = getCanonicalUrl(pathname, locale);
-  const imageUrl = toAbsoluteSiteUrl(SITE_CONFIG.ogImagePath);
+  const imageUrl = toAbsoluteSiteUrl(SITE_CONFIG.ogImagePath(locale));
   const meta: Array<Record<string, string>> = [
     { title },
     { name: "description", content: description },
@@ -84,9 +93,8 @@ export function buildSocialMeta({
 }
 
 export function getAbsoluteAlternateLinks(pathname: string) {
-  const locales = ["zh", "en"] as const;
   return [
-    ...locales.map((locale) => ({
+    ...SITE_LOCALES.map((locale) => ({
       rel: "alternate" as const,
       hrefLang: getHtmlLang(locale),
       href: getCanonicalUrl(pathname, locale),
@@ -94,7 +102,7 @@ export function getAbsoluteAlternateLinks(pathname: string) {
     {
       rel: "alternate" as const,
       hrefLang: "x-default",
-      href: getCanonicalUrl(pathname, "zh"),
+      href: getCanonicalUrl(pathname, DEFAULT_LOCALE),
     },
   ];
 }

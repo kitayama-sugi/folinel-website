@@ -1,4 +1,5 @@
 node_modules/
+.wrangler/
 dist/
 .tanstack/
 .env*
@@ -7,3 +8,5 @@ project.inlang/cache/
 project.inlang/.lix/
 project.inlang/.meta.json
 
+test-results/
+playwright-report/

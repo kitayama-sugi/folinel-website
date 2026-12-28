@@ -26,18 +26,6 @@
   height: auto;
 }
 
-.preview-image-dark {
-  display: none;
-}
-
-:root[data-theme="dark"] .preview-image-light {
-  display: none;
-}
-
-:root[data-theme="dark"] .preview-image-dark {
-  display: block;
-}
-
 .preview-window {
   border-radius: 22px;
   border: 1px solid var(--line);

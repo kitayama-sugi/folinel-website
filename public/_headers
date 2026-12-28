@@ -1,0 +1,5 @@
+# Worker applies immutable only to fingerprinted JS/CSS; do not cache all /assets/* forever.
+/*
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
