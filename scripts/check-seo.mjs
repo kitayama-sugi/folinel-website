@@ -1,8 +1,9 @@
-// Run after generate-site-assets --postbuild. Node >=22.18 (native TS) or Bun.
+// Browser-based quality check after build; run locally/in quality CI, not Workers Builds.
 // All production HTML is parsed with JS disabled; no hydration, server or backend access.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
+import { checkOgImages } from "./generate-site-assets.ts";
 import {
   DEFAULT_LOCALE,
   DRAFT_LEGAL_ROUTES,
@@ -105,23 +106,7 @@ assert.equal(
   renderRobots(),
   "Production robots drift",
 );
-const covers = [];
-for (const locale of SITE_LOCALES) {
-  const png = await readFile(file(ogImagePath(locale)));
-  assert.equal(
-    png.subarray(0, 8).toString("hex"),
-    "89504e470d0a1a0a",
-    `${locale}: OG must be PNG`,
-  );
-  assert.equal(png.readUInt32BE(16), 1200);
-  assert.equal(png.readUInt32BE(20), 630);
-  covers.push(png.toString("base64"));
-}
-assert.equal(
-  new Set(covers).size,
-  SITE_LOCALES.length,
-  "Localized OG covers must not be identical",
-);
+await checkOgImages(client);
 
 const browser = await chromium.launch({ headless: true });
 try {

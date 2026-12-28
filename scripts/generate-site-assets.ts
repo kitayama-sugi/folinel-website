@@ -102,7 +102,44 @@ export function renderOgHtml(
 </style></head><body><main><img src="${logoDataUrl}" alt="Lateron"><h1>${message(messages, "home_hero_title_line1")}<br>${message(messages, "home_hero_title_line2")}</h1><p>Lateron · lateron.app</p></main></body></html>`;
 }
 
-async function prebuild() {
+export async function checkOgImages(directory: URL) {
+  const covers: string[] = [];
+  for (const locale of SITE_LOCALES) {
+    const path = ogImagePath(locale).slice(1);
+    const hint = `${path}: 请在本地运行 bun run og:generate，并提交生成的 PNG。`;
+    const png = await readFile(new URL(path, directory)).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") throw new Error(`缺少 OG 封面。${hint}`);
+        throw error;
+      },
+    );
+    assert.ok(
+      png.length >= 33 &&
+        png.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" &&
+        png.readUInt32BE(8) === 13 &&
+        png.subarray(12, 16).toString("ascii") === "IHDR",
+      `OG 封面必须包含有效的 PNG 文件头。${hint}`,
+    );
+    assert.equal(png.readUInt32BE(16), 1200, `OG 宽度必须为 1200。${hint}`);
+    assert.equal(png.readUInt32BE(20), 630, `OG 高度必须为 630。${hint}`);
+    covers.push(png.toString("base64"));
+  }
+  assert.equal(
+    new Set(covers).size,
+    SITE_LOCALES.length,
+    "不同语言的 OG 封面不能相同；请在本地运行 bun run og:generate 并提交 PNG。",
+  );
+}
+
+export async function prepareSiteAssets(projectRoot = root) {
+  const assets = new URL("public/", projectRoot);
+  // Git 构建只读取已提交的封面，不自动重绘或启动 Chromium。
+  await checkOgImages(assets);
+  await writeFile(new URL("sitemap.xml", assets), renderSitemap());
+  await writeFile(new URL("robots.txt", assets), renderRobots());
+}
+
+async function generateOgImages() {
   // Only fixed, workspace-relative approved outputs. No AI, remote fonts or downloads.
   const { chromium } = await import("@playwright/test");
   const logo = await readFile(new URL("public/images/lateron-logo.png", root));
@@ -133,10 +170,9 @@ async function prebuild() {
   } finally {
     await browser.close();
   }
-  await writeFile(new URL("public/sitemap.xml", root), renderSitemap());
-  await writeFile(new URL("public/robots.txt", root), renderRobots());
 }
 async function postbuild() {
+  await checkOgImages(client);
   const names = (await readdir(new URL("assets/", client))).filter((name) =>
     /^index-[A-Za-z0-9_-]+\.css$/.test(name),
   );
@@ -188,10 +224,11 @@ if (
 ) {
   const mode = process.argv[2];
   assert.ok(
-    mode === "--prebuild" || mode === "--postbuild",
-    "Usage: bun scripts/generate-site-assets.ts --prebuild|--postbuild",
+    mode === "--prebuild" || mode === "--postbuild" || mode === "--og",
+    "Usage: bun scripts/generate-site-assets.ts --prebuild|--postbuild|--og",
   );
-  if (mode === "--prebuild") await prebuild();
+  if (mode === "--prebuild") await prepareSiteAssets();
+  else if (mode === "--og") await generateOgImages();
   else await postbuild();
   console.log(`Site assets ${mode} complete.`);
 }
