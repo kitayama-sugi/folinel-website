@@ -8,19 +8,37 @@
 
 ```sh
 bun install --frozen-lockfile
-bunx playwright install chromium
 bun run dev
 bun run test
 bun run build
 ```
 
-开发时官网使用 `http://localhost:3000`，Web 客户端使用 `http://localhost:3001`。Vite 将三个公开 GET 接口代理至 `http://127.0.0.1:8787`，可通过 `WEBSITE_API_PROXY` 调整；必须是 HTTPS origin，开发允许回环 HTTP，不接受路径、查询参数、凭据或空值。代理剥离访客 Cookie、Authorization 和查询参数，非 GET 不转发。没有本地网关时下载页显示不可用状态，不生成示例链接。构建生成路由、21 个预渲染页面并检查类型，生成 OG 图片需要 Chromium。
+开发时官网使用 `http://localhost:3000`，Web 客户端使用 `http://localhost:3001`。Vite 将三个公开 GET 接口代理至 `http://127.0.0.1:8787`，可通过 `WEBSITE_API_PROXY` 调整；必须是 HTTPS origin，开发允许回环 HTTP，不接受路径、查询参数、凭据或空值。代理剥离访客 Cookie、Authorization 和查询参数，非 GET 不转发。没有本地网关时下载页显示不可用状态，不生成示例链接。构建生成路由、21 个预渲染页面并检查类型；普通构建不需要 Chromium。
 
-本轮测试服务器使用 `WEBSITE_APP_ORIGIN=https://app.whispera.ink bun run build`，让所有 Web 入口及 404 页面链接指向测试应用；开发默认指向 `http://localhost:3001`，普通生产构建默认 `https://app.lateron.app`。该变量仅改变行动链接，不改变正式 canonical、sitemap 与结构化数据。测试 Caddy 配置设有 noindex，不用于绕过正式发布门禁。四项目构建和部署见相邻服务端 README 与 `deploy/build-stack.sh`。
+中英文 OG 分享封面是已提交的 `public/images/og-cover-zh.png` / `og-cover-en.png`。普通构建只校验 PNG 文件头、1200×630 尺寸及语言图片不重复，不重绘封面；缺图会明确报错，不下载或自动启动浏览器。修改 Logo、封面文案或语言后，在本地执行以下命令并将更新后的 PNG 一起提交到 Git：
+
+```sh
+bunx playwright install chromium
+bun run og:generate
+```
+
+`bun run check:seo` 是完整的浏览器 SEO/404 检查，需要 Chromium；它仍包含在 `bun run verify` 和现有 GitHub 质量 CI 中，不在 Cloudflare 普通构建中启动。构建本身保留类型检查、静态封面校验、sitemap/robots 一致性和 404 生成检查。
+
+本轮测试服务器使用 `WEBSITE_APP_ORIGIN=https://read.whispera.ink bun run build`，让所有 Web 入口及 404 页面链接指向测试应用；开发默认指向 `http://localhost:3001`，普通生产构建默认 `https://app.lateron.app`。该变量仅改变行动链接，不改变正式 canonical、sitemap 与结构化数据。测试 Caddy 配置设有 noindex，不用于绕过正式发布门禁。四项目构建和部署见相邻服务端 README 与 `deploy/build-stack.sh`。
 
 ## Cloudflare Workers
 
-`wrangler.jsonc` 将 `lateron.app` 绑定为自定义域名，构建命令为 `bun run build:release`。预览使用 `bun run build`；正式部署前执行 `bun run build:release` 和 `bunx wrangler deploy --dry-run`，验证成功后再在具备相应域名权限的 Cloudflare 账号下执行 `bunx wrangler deploy`。发布内容为完整的 `dist/client/`（包含本次构建生成的双语言 `404.html`、robots、sitemap 与 hash 资源）和 `worker.ts`，无需运行 `dist/server`。不要只复制 Vite 的中间产物或跳过 postbuild。
+`wrangler.jsonc` 当前将 `whispera.ink` 绑定为自定义域名，内置构建命令为 `bun run build:release`。预览使用 `bun run build`；正式部署前完成质量 CI 和内容审核，再执行 `bunx wrangler deploy --dry-run`，验证成功后在具备相应域名权限的 Cloudflare 账号下执行 `bunx wrangler deploy`。两个 Wrangler 命令都会先执行内置发布构建。发布内容为完整的 `dist/client/`（包含已提交的双语言 OG PNG、本次生成的 `404.html`、robots、sitemap 与 hash 资源）和 `worker.ts`，无需运行 `dist/server`。不要只复制 Vite 的中间产物或跳过 postbuild。
+
+Cloudflare Workers Builds 从 Git 拉取部署时，选择包含本次修改的分支（当前开发分支为 `refactor/prelaunch-cleanup`），独立官网仓库的根目录使用 `/`，固定 Node.js 24 / Bun 1.4.4：
+
+| 控制台项目                    | 配置                                         |
+| ----------------------------- | -------------------------------------------- |
+| 构建命令                      | `bun install --frozen-lockfile`              |
+| 部署命令                      | `bunx wrangler deploy`                       |
+| 构建变量 `WEBSITE_APP_ORIGIN` | 当前测试环境使用 `https://read.whispera.ink` |
+
+构建命令只确保锁定依赖安装；实际 `build:release` 由 Wrangler 执行一次，不必在控制台再次运行 `bun run build`。Cloudflare 不再需要 `playwright install` 或 Chromium 的系统依赖。仅修改本地文件不会更新 Git 自动部署，需要先提交并推送到控制台所选分支。
 
 Worker 仅转发 `GET /api/v1/releases/latest`、`GET /api/v1/pricing` 和 `GET /api/v1/site-notice`，默认上游为 `https://api.lateron.app`。可在 Wrangler 的 `vars.WEBSITE_API_ORIGIN` 设置不同的 HTTPS origin；它是 Worker 运行时变量，不是 Vite 的 `WEBSITE_API_PROXY` 或 `VITE_*` 浏览器变量。非法配置使 API 返回不缓存的 503，不回落到正式环境。访客不能通过 Host、查询参数、Cookie 或 Authorization 选择上游或携带登录态，上游重定向不跟随。其他 API 和已移出的页面返回 404；账号和同步由 Web 同源访问。
 
